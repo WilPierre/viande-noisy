@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-11-13a · stock restant visible';
+const VERSION = '2026-11-26a · filtre membres repare';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -6258,11 +6258,19 @@ function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToas
   /* Le filtre réduit la liste déroulante, mais garde toujours la
      personne déjà choisie — sinon le menu se viderait sous les doigts. */
   const qMembre = normaliser(filtreMembre.trim());
+  const qChiffres = qMembre.replace(/\D/g, '');
   const membresVus = qMembre
-    ? membres.filter((m) => String(m.id) === String(membreId)
-      || normaliser(m.nom).includes(qMembre)
-      || normaliser(repereDe(m)).includes(qMembre)
-      || String(telDeMembre(m)).replace(/\D/g, '').includes(qMembre.replace(/\D/g, '')))
+    ? membres.filter((m) => {
+      if (String(m.id) === String(membreId)) return true;       // le choix en cours reste
+      if (normaliser(m.nom).includes(qMembre)) return true;
+      if (normaliser(repereDe(m)).includes(qMembre)) return true;
+      /* Le téléphone ne se compare QUE si on a tapé des chiffres.
+         Sinon on cherchait une chaîne vide dans le numéro — et
+         « includes('') » est toujours vrai, donc tout le monde
+         ressortait et le filtre ne filtrait rien. */
+      if (qChiffres.length < 2) return false;
+      return String(telDeMembre(m)).replace(/\D/g, '').includes(qChiffres);
+    })
     : membres;
   const membreChoisi = membres.find((m) => String(m.id) === String(membreId));
 
