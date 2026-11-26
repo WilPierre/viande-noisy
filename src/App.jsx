@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-11-26a · filtre membres repare';
+const VERSION = '2026-11-26b · mots de passe';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2498,6 +2498,7 @@ export default function App() {
   // chaque navigateur s'annonce et disparaît de lui-même à la fermeture.
   const [enLigne, setEnLigne] = useState(0);
   const [session, setSession] = useState(null);
+  const [recuperation, setRecuperation] = useState(false);
   const [profil, setProfil] = useState(null);
   const [profilCharge, setProfilCharge] = useState(false);
 
@@ -2507,7 +2508,13 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s || null));
+    const { data: sub } = supabase.auth.onAuthStateChange((evenement, s) => {
+      setSession(s || null);
+      /* Le lien de récupération reçu par mail ouvre l'app avec une
+         session spéciale. Sans ce branchement, il ne se passait rien :
+         la personne atterrissait sur la boutique sans comprendre. */
+      if (evenement === 'PASSWORD_RECOVERY') setRecuperation(true);
+    });
     return () => { sub.subscription.unsubscribe(); };
   }, []);
 
@@ -2740,6 +2747,10 @@ export default function App() {
     <>
       <style>{CSS}</style>
       {toast && <div className="vp-toast">{toast}</div>}
+      {recuperation && (
+        <EcranNouveauMdp showToast={showToast} onFini={() => setRecuperation(false)} />
+      )}
+
       {view === 'fournisseur' ? (
         <Fournisseur settings={settings} showToast={showToast} />
       ) : view === 'admin' ? (
@@ -3437,6 +3448,22 @@ function EcranProfilManquant({ session, chargerProfil, showToast }) {
 
 function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
   const [commandes, setCommandes] = useState([]);
+  /* Changement de mot de passe sans e-mail : la personne est déjà
+     connectée, donc son identité est établie. C'est la voie la plus
+     fiable, puisque l'envoi de mails est le maillon faible. */
+  const [nouveauMdp, setNouveauMdp] = useState('');
+  const [nouveauVisible, setNouveauVisible] = useState(false);
+  const [mdpEnvoi, setMdpEnvoi] = useState(false);
+  const changerMonMdp = async () => {
+    if (nouveauMdp.length < 8) { showToast('8 caractères minimum'); return; }
+    setMdpEnvoi(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: nouveauMdp });
+      if (error) { showToast(messageAuth(error)); return; }
+      setNouveauMdp('');
+      showToast('Mot de passe modifié');
+    } finally { setMdpEnvoi(false); }
+  };
   const [messages, setMessages] = useState([]);
 
   // mes messages au questionnaire, et les réponses reçues
@@ -3721,6 +3748,27 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
             )}
           </>
         )}
+      </div>
+
+      <div className="vp-section">
+        <div className="vp-h2" style={{ fontSize: 16 }}>Mon mot de passe</div>
+        <div className="vp-sub">
+          Vous êtes connecté, donc pas besoin d'e-mail : remplacez-le directement ici.
+        </div>
+        <div className="vp-field" style={{ marginTop: 10 }}>
+          <div className="vp-mdp">
+            <input className="vp-input" value={nouveauMdp} autoComplete="new-password"
+              type={nouveauVisible ? 'text' : 'password'}
+              placeholder="8 caractères minimum"
+              onChange={(e) => setNouveauMdp(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && changerMonMdp()} />
+            <BoutonOeil visible={nouveauVisible} onClick={() => setNouveauVisible(!nouveauVisible)} />
+          </div>
+        </div>
+        <button className="vp-btn" style={{ width: '100%' }}
+          disabled={mdpEnvoi || nouveauMdp.length < 8} onClick={changerMonMdp}>
+          {mdpEnvoi ? 'Un instant…' : 'Remplacer mon mot de passe'}
+        </button>
       </div>
 
       {messages.length > 0 && (
@@ -6638,6 +6686,59 @@ function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToas
         Journée : {fmtDateCourt(settings.date_vente)}. Les poids et prix se corrigent ensuite dans Pesées.
       </div>
     </div>
+  );
+}
+
+/* ---- écran « choisis un nouveau mot de passe » ----
+   Affiché quand on arrive par le lien de récupération reçu par mail.
+   Il se pose par-dessus tout le reste : à ce moment-là, la personne
+   n'a rien d'autre à faire. */
+function EcranNouveauMdp({ showToast, onFini }) {
+  const [mdp, setMdp] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+
+  const valider = async () => {
+    if (mdp.length < 8) { showToast('8 caractères minimum'); return; }
+    setEnvoi(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: mdp });
+      if (error) { showToast(messageAuth(error)); return; }
+      showToast('Mot de passe modifié — te voilà connecté');
+      onFini();
+    } finally { setEnvoi(false); }
+  };
+
+  return (
+    <>
+      <div className="vp-backdrop" />
+      <div className="vp-fiche" role="dialog" aria-modal="true" aria-label="Nouveau mot de passe">
+        <div className="vp-fiche-c" style={{ paddingBottom: 18 }}>
+          <div className="vp-fiche-n">Choisis un nouveau mot de passe</div>
+          <div className="vp-sub" style={{ marginTop: 6 }}>
+            Tu es arrivé par le lien reçu par e-mail. Pose ton nouveau mot de passe,
+            il sera actif tout de suite.
+          </div>
+          <div className="vp-field" style={{ marginTop: 14 }}>
+            <label className="vp-label" htmlFor="rec-mdp">Nouveau mot de passe</label>
+            <div className="vp-mdp">
+              <input id="rec-mdp" className="vp-input" value={mdp} autoComplete="new-password"
+                type={visible ? 'text' : 'password'}
+                onChange={(e) => setMdp(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && valider()} />
+              <BoutonOeil visible={visible} onClick={() => setVisible(!visible)} />
+            </div>
+          </div>
+          <button className="vp-cta" disabled={envoi} onClick={valider}>
+            {envoi ? 'Un instant…' : 'Enregistrer'}
+          </button>
+          <button className="vp-trash" style={{ display: 'block', margin: '12px auto 0' }}
+            onClick={onFini}>
+            Plus tard
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -10285,7 +10386,47 @@ function AdminPesees({ commandes, produits, settings, reload, showToast }) {
 }
 
 /* ---------- Admin : Membres ---------- */
+/* Mot de passe provisoire lisible : pas de 0/O ni 1/l, parce qu'il
+   va être dicté ou recopié depuis WhatsApp. */
+function motDePasseProvisoire() {
+  const lettres = 'abcdefghijkmnpqrstuvwxyz';
+  const chiffres = '23456789';
+  let out = '';
+  for (let i = 0; i < 5; i += 1) out += lettres[Math.floor(Math.random() * lettres.length)];
+  out += '-';
+  for (let i = 0; i < 4; i += 1) out += chiffres[Math.floor(Math.random() * chiffres.length)];
+  return out;
+}
+
 function AdminMembres({ showToast, settings, pinAdmin }) {
+  /* ---- réinitialiser le mot de passe d'un membre ----
+     Porte de secours quand l'e-mail de récupération n'arrive pas :
+     Supabase n'envoie que deux mails par heure pour tout le projet,
+     depuis un domaine souvent filtré. On pose un mot de passe
+     provisoire, tu le transmets de vive voix ou par WhatsApp. */
+  const [mdpFait, setMdpFait] = useState(null);   // { id, valeur }
+  const [mdpEnCours, setMdpEnCours] = useState('');
+
+  const reinitMdp = async (m) => {
+    if (!m.email) { showToast(`Pas d'adresse e-mail pour ${m.nom}`); return; }
+    if (!window.confirm(
+      `Poser un mot de passe provisoire pour ${m.nom} ?\n\n`
+      + `Son mot de passe actuel sera remplacé. Tu devras lui transmettre le nouveau.`
+    )) return;
+    const provisoire = motDePasseProvisoire();
+    setMdpEnCours(String(m.id));
+    try {
+      const { data, error } = await supabase.rpc('admin_reinit_mdp', {
+        p_pin: pinAdmin, p_email: m.email, p_mdp: provisoire,
+      });
+      if (error) { showToast(messageErreur(error)); return; }
+      if (data === 'introuvable') { showToast(`Aucun compte à l'adresse ${m.email}`); return; }
+      if (data !== 'ok') { showToast('Refusé par la base'); return; }
+      setMdpFait({ id: String(m.id), valeur: provisoire });
+      showToast('Mot de passe provisoire posé');
+    } finally { setMdpEnCours(''); }
+  };
+
   const [membres, setMembres] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [recherche, setRecherche] = useState('');
@@ -10912,10 +11053,42 @@ function AdminMembres({ showToast, settings, pinAdmin }) {
           )}
 
           {!aliasEdit || aliasEdit.id !== m.id ? (
-            <button className="vp-btn ghost sm" style={{ width: '100%', marginTop: 8 }}
-              disabled={codeEnCours} onClick={() => creerCodePour(m)}>
-              🎁 Lui offrir un code promo
-            </button>
+            <>
+              <div className="vp-grid2" style={{ marginTop: 8 }}>
+                <button className="vp-btn ghost sm"
+                  disabled={codeEnCours} onClick={() => creerCodePour(m)}>
+                  🎁 Code promo
+                </button>
+                <button className="vp-btn ghost sm"
+                  disabled={mdpEnCours === String(m.id) || !m.email}
+                  onClick={() => reinitMdp(m)}>
+                  {mdpEnCours === String(m.id) ? '…' : '🔑 Mot de passe'}
+                </button>
+              </div>
+
+              {mdpFait && mdpFait.id === String(m.id) && (
+                <div className="vp-ajout" style={{ marginTop: 8 }}>
+                  <div className="vp-label">Mot de passe provisoire de {m.nom}</div>
+                  <div style={{
+                    fontFamily: 'ui-monospace, monospace', fontSize: 20, fontWeight: 800,
+                    letterSpacing: '.04em', margin: '6px 0 8px', userSelect: 'all',
+                  }}>{mdpFait.valeur}</div>
+                  <div className="vp-grid2">
+                    <button className="vp-btn green sm" onClick={async () => {
+                      (await copier(mdpFait.valeur)) && showToast('Copié');
+                    }}>Copier</button>
+                    <button className="vp-btn ghost sm" onClick={() => setMdpFait(null)}>
+                      J'ai noté
+                    </button>
+                  </div>
+                  <div className="vp-sub" style={{ marginTop: 8 }}>
+                    Il ne sera plus affiché après fermeture — la base n'en garde qu'une
+                    empreinte, impossible de le relire. Transmets-le-lui, et dis-lui de
+                    le remplacer dans « Mon compte ».
+                  </div>
+                </div>
+              )}
+            </>
           ) : null}
         </div>
       ))}
