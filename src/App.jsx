@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-11-26b · mots de passe';
+const VERSION = '2026-11-26c · rappel profil incomplet';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1092,6 +1092,19 @@ function infoDlc(dlc) {
   return { classe: '', texte: `DLC ${fmtDateCourt(dlc)}` };
 }
 // minuscules sans accents — pour que « boeuf » trouve « bœuf » et « saute » trouve « sauté »
+/* ---- ce qui manque à une fiche membre ----
+   Même définition des deux côtés : ce que le voisin voit dans son
+   compte et ce que tu comptes dans l'onglet Membres. Sans ça, l'un
+   dirait « complet » pendant que l'autre dirait « incomplet ». */
+function manquesProfil(p) {
+  if (!p) return [];
+  return [
+    !p.telephone && 'téléphone',
+    !p.ville && 'commune',
+    !p.date_naissance && 'date d\u2019anniversaire',
+  ].filter(Boolean);
+}
+
 function normaliser(s) {
   return String(s || '')
     .toLowerCase()
@@ -3739,11 +3752,11 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
               {profil && profil.ville && <> · {profil.ville}{profil.code_postal ? ` (${profil.code_postal})` : ''}</>}
               {profil && profil.date_naissance && <> · 🎂 {annivLisible(profil.date_naissance)}</>}
             </div>
-            {profil && !profil.date_naissance && (
+            {profil && manquesProfil(profil).length > 0 && (
               <div className="vp-note" style={{ marginTop: 10 }}>
-                🎂 Vous n'avez pas indiqué votre date d'anniversaire. C'est facultatif,
-                et ça nous permet simplement de penser à vous le jour venu — appuyez
-                sur <b>Modifier</b>.
+                <b>Votre profil est incomplet.</b> Il manque : {manquesProfil(profil).join(', ')}.
+                {' '}Appuyez sur <b>Modifier</b> pour compléter — rien n'est obligatoire,
+                mais ça nous évite de vous relancer au moment des factures.
               </div>
             )}
           </>
@@ -3992,6 +4005,10 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
   const [favoris, setFavoris] = useState([]);      // ids de produits
   const [derniere, setDerniere] = useState(null);  // dernière commande du client
   const [photoZoom, setPhotoZoom] = useState(null); // { url, nom } affiché en grand
+  /* Rappel de profil incomplet : masqué pour la visite en cours
+     seulement. Il revient à la prochaine ouverture tant que la fiche
+     n'est pas remplie — insistant, mais jamais bloquant. */
+  const [rappelMasque, setRappelMasque] = useState(false);
 
   /* ---- fiche produit en feuille, et son adresse ----
      Chaque produit a son lien : …/#p=<id>. Ouvrir la fiche écrit ce
@@ -5347,6 +5364,24 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
                 ? `La boutique rouvre ${conges.txtRetour}. À très vite !`
                 : `Dernière commande ${conges.txtDerniereCommande}, retrait ${conges.txtDernierRetrait}. Ensuite, pause jusqu'au ${conges.txtRetour.replace(/^\w+ /, '')}.`}
             </small>
+          </div>
+        </div>
+      )}
+
+      {session && profilCharge && profil && manquesProfil(profil).length > 0 && !rappelMasque && (
+        <div className="vp-note" style={{ marginTop: 14, textAlign: 'left' }}>
+          <b>Il manque {manquesProfil(profil).length === 1 ? 'une information' : 'quelques informations'} dans ton profil</b>
+          <div style={{ marginTop: 4 }}>
+            Il manque : {manquesProfil(profil).join(', ')}. Ça nous aide à préparer
+            tes factures
+            {manquesProfil(profil).includes('date d\u2019anniversaire')
+              && ', et à penser à toi le jour venu'}.
+          </div>
+          <div className="vp-grid2" style={{ marginTop: 10 }}>
+            <button className="vp-btn sm" onClick={() => ouvrirCompte(true)}>Compléter</button>
+            <button className="vp-btn ghost sm" onClick={() => setRappelMasque(true)}>
+              Plus tard
+            </button>
           </div>
         </div>
       )}
