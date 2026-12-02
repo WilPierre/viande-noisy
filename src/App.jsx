@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-11-26c · rappel profil incomplet';
+const VERSION = '2026-12-02a · fusion doublons et rappel commande';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2380,6 +2380,22 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-phare-b{display:flex;gap:9px;margin-top:13px}
 .vp-phare-b .vp-cta{margin-top:0;flex:1}
 
+/* ---- rappel de la commande déjà passée ----
+   Visible pendant qu'on fait ses courses, pas seulement au moment de
+   valider : c'est là qu'on se demande « est-ce que j'avais pris du
+   poulet ? ». */
+.vp-deja{margin-top:14px;padding:13px 15px;border-radius:var(--radius);
+  background:#F1F6F1;border:1px solid #D7E5D7;color:#2F4A33;text-align:left}
+[data-theme="sombre"] .vp-deja{background:#1C2820;border-color:#2F4535;color:#CFE3D3}
+.vp-deja-t{font-size:13.5px;font-weight:700;line-height:1.3}
+.vp-deja-l{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;
+  padding:5px 0;border-top:1px solid rgba(47,74,51,.12)}
+[data-theme="sombre"] .vp-deja-l{border-top-color:rgba(207,227,211,.14)}
+.vp-deja-l:first-of-type{border-top:none}
+.vp-deja-l b{white-space:nowrap}
+.vp-deja-x{background:none;border:none;color:inherit;font-size:12.5px;font-weight:700;
+  text-decoration:underline;padding:4px 0;cursor:pointer}
+
 /* avertissement DLC : le produit ne tiendra pas jusqu'au retrait */
 .vp-dlcav{margin-top:6px;padding:7px 10px;border-radius:9px;background:#FFF4E2;
   border:1px solid #F0DCB6;color:#7A5518;font-size:12px;line-height:1.4}
@@ -4009,6 +4025,8 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
      seulement. Il revient à la prochaine ouverture tant que la fiche
      n'est pas remplie — insistant, mais jamais bloquant. */
   const [rappelMasque, setRappelMasque] = useState(false);
+  // le détail de la commande déjà passée, replié par défaut
+  const [dejaOuvert, setDejaOuvert] = useState(false);
 
   /* ---- fiche produit en feuille, et son adresse ----
      Chaque produit a son lien : …/#p=<id>. Ouvrir la fiche écrit ce
@@ -5386,6 +5404,42 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
         </div>
       )}
 
+      {dejaCommande.length > 0 && (
+        <div className="vp-deja">
+          <div className="vp-srow">
+            <span className="vp-deja-t">
+              {dejaCommande.length > 1
+                ? `Tes ${dejaCommande.length} commandes déjà enregistrées`
+                : 'Ta commande déjà enregistrée'}
+              {precommande ? ' pour la réouverture' : " aujourd'hui"}
+            </span>
+            <button className="vp-deja-x" onClick={() => setDejaOuvert((o) => !o)}>
+              {dejaOuvert ? 'Masquer' : 'Voir'}
+            </button>
+          </div>
+
+          {dejaOuvert && dejaCommande.map((c) => (
+            <div key={`dj-${c.id}`} style={{ marginTop: 8 }}>
+              {(c.lignes || []).map((l, i) => (
+                <div className="vp-deja-l" key={`dj-${c.id}-${i}`}>
+                  <span>
+                    {l.emoji} {sansPoids(l.produit_nom)}
+                    {l.variante_nom ? ` — ${l.variante_nom}` : ''}
+                  </span>
+                  <b>{num(l.quantite)} {l.mode_vente === 'kg' ? 'kg' : 'pc'}</b>
+                </div>
+              ))}
+            </div>
+          ))}
+
+          <div className="vp-sub" style={{ marginTop: 8 }}>
+            Ce que tu ajoutes maintenant viendra <b>s'ajouter</b> à
+            {dejaCommande.length > 1 ? ' ces commandes' : ' cette commande'}, pas la
+            remplacer. Tu pourras choisir au moment de valider.
+          </div>
+        </div>
+      )}
+
       {phare && (
         <div className="vp-phare">
           <button className="vp-phare-haut" onClick={() => ouvrirFiche(phare)}
@@ -5964,10 +6018,17 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
                       <div className="vp-rupt-note" style={{ marginBottom: 12 }}>
                         ⚠️ Tu as déjà {dejaCommande.length > 1 ? `${dejaCommande.length} commandes` : 'une commande'} enregistrée
                         {precommande ? ' pour la réouverture' : " aujourd'hui"}
-                        {' '}({eur(dejaCommande.reduce((s, c) => s + (Number(c.total_estime) || 0), 0))}).
-                        Au moment de valider, on te demandera si ce panier s'ajoute à
-                        {dejaCommande.length > 1 ? ' ces commandes' : ' cette commande'} ou s'il
-                        la remplace.
+                        {' '}({eur(dejaCommande.reduce((s, c) => s + (Number(c.total_estime) || 0), 0))}) :
+                        <span style={{ display: 'block', marginTop: 6 }}>
+                          {dejaCommande.flatMap((c) => (c.lignes || []).map((l) => (
+                            `${sansPoids(l.produit_nom)} (${num(l.quantite)} ${l.mode_vente === 'kg' ? 'kg' : 'pc'})`
+                          ))).join(' · ')}
+                        </span>
+                        <span style={{ display: 'block', marginTop: 6 }}>
+                          Au moment de valider, on te demandera si ce panier s'ajoute à
+                          {dejaCommande.length > 1 ? ' ces commandes' : ' cette commande'} ou s'il
+                          la remplace.
+                        </span>
                       </div>
                     )}
                     <button className="vp-cta" disabled={envoi} onClick={() => envoyer()}>
@@ -7070,6 +7131,76 @@ function Fournisseur({ settings, showToast }) {
 /* ---------- Admin : Commandes ---------- */
 function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settings }) {
   const [saisie, setSaisie] = useState(false);
+
+  /* ---- doublons de la journée ----
+     Deux commandes au même nom le même jour : soit la personne a
+     vraiment voulu compléter, soit elle a cru que la première n'était
+     pas passée. Toi seul peux trancher, donc on signale sans rien
+     décider. Le rapprochement se fait sur le compte quand il existe,
+     sur le nom sinon — deux « Vincent » sans compte ne sont pas
+     forcément la même personne, d'où l'avertissement avant fusion. */
+  const [fusionEnCours, setFusionEnCours] = useState('');
+  const doublons = (() => {
+    const g = {};
+    (commandes || []).forEach((c) => {
+      const cle = c.user_id ? `u:${c.user_id}` : `n:${normaliser(c.nom_client || '')}`;
+      if (!g[cle]) g[cle] = [];
+      g[cle].push(c);
+    });
+    return Object.values(g)
+      .filter((l) => l.length > 1)
+      .map((l) => [...l].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))));
+  })();
+
+  const fusionner = async (groupe) => {
+    const [garde, ...autres] = groupe;
+    if (groupe.some((c) => c.statut === 'finalisee')) {
+      showToast('Une des commandes est déjà finalisée — impossible de fusionner');
+      return;
+    }
+    const sansCompte = !garde.user_id;
+    if (!window.confirm(
+      `Fusionner les ${groupe.length} commandes de ${garde.nom_client} ?\n\n`
+      + `Tous les produits iront dans la plus ancienne (${quandArrivee(garde)}), `
+      + `les autres seront supprimées.`
+      + (sansCompte
+        ? '\n\nATTENTION : ces commandes ne sont pas rattachées à un compte. '
+          + 'Vérifie bien qu\'il s\'agit de la même personne.'
+        : '')
+    )) return;
+
+    setFusionEnCours(String(garde.id));
+    try {
+      for (const c of autres) {
+        /* Les lignes changent de propriétaire plutôt que d'être
+           recopiées : poids déjà pesés, prix et remarques suivent
+           tels quels, et rien ne peut se dupliquer en route. */
+        const { error } = await supabase.from('viande_commande_lignes')
+          .update({ commande_id: garde.id }).eq('commande_id', c.id);
+        if (error) { showToast(messageErreur(error)); return; }
+      }
+
+      // la note de chacun est conservée, bout à bout
+      const notes = groupe.map((c) => String(c.note || '').trim()).filter(Boolean);
+      // si une seule des deux portait une remise d'anniversaire, on la garde
+      const pct = Math.max(...groupe.map((c) => Number(c.remise_pct) || 0));
+      const geste = Math.max(...groupe.map((c) => Number(c.remise_geste) || 0));
+      const champs = { note: notes.length ? notes.join(' · ') : null };
+      if (pct > 0) champs.remise_pct = pct;
+      if (geste > 0) champs.remise_geste = geste;
+      await supabase.from('viande_commandes').update(champs).eq('id', garde.id);
+
+      const { error: eDel } = await supabase.from('viande_commandes')
+        .delete().in('id', autres.map((c) => c.id));
+      if (eDel) { showToast(messageErreur(eDel)); return; }
+
+      await recalculerTotauxCommande(garde.id);
+      showToast(`${groupe.length} commandes fusionnées pour ${garde.nom_client}`);
+      reload();
+    } catch (e) {
+      showToast(messageErreur(e));
+    } finally { setFusionEnCours(''); }
+  };
   const total = commandes.reduce((s, c) => s + Number(c.total_estime || 0), 0);
   const marge = commandes.reduce((s, c) => s + (Number(c.total_estime || 0) - Number(c.total_patrice || 0)), 0);
 
@@ -7455,6 +7586,39 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
           <span>＋</span> Saisir une commande pour quelqu'un
         </button>
       )}
+
+      {doublons.map((groupe) => (
+        <div className="vp-doublon" key={`dbl-${groupe[0].id}`}>
+          <b>
+            {groupe.length} commandes au nom de {groupe[0].nom_client}
+            {!groupe[0].user_id && ' (sans compte)'}
+          </b>
+          {groupe.map((c) => (
+            <div className="vp-doublon-l" key={`dl-${c.id}`}>
+              <span>
+                {quandArrivee(c)} · {(c.lignes || []).length} produit(s)
+                {c.statut === 'finalisee' && ' · finalisée'}
+              </span>
+              <b style={{ whiteSpace: 'nowrap' }}>
+                {c.total_final != null ? eur(c.total_final) : `≈ ${eur(c.total_estime)}`}
+              </b>
+            </div>
+          ))}
+          <div style={{ marginTop: 10 }}>
+            <button className="vp-btn sm" disabled={fusionEnCours === String(groupe[0].id)}
+              onClick={() => fusionner(groupe)}>
+              {fusionEnCours === String(groupe[0].id)
+                ? 'Fusion…'
+                : 'Fusionner en une seule commande'}
+            </button>
+          </div>
+          <div className="vp-sub" style={{ marginTop: 8 }}>
+            Tout part dans la plus ancienne : produits, poids déjà saisis, remarques
+            et remise. Les autres sont supprimées. Si ce ne sont pas des doublons,
+            ne touche à rien — c'est peut-être un complément volontaire.
+          </div>
+        </div>
+      ))}
 
       <div className="vp-section">
         <div className="vp-srow">
