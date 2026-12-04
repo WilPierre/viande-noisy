@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-04a · texte sortant sans pictogrammes';
+const VERSION = '2026-12-04b · identifiant Patrice visible';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -7949,8 +7949,19 @@ function AdminFournisseur({ showToast, pinAdmin, onLu }) {
   const [mdpVisible, setMdpVisible] = useState(false);
   const [envoi, setEnvoi] = useState(false);
 
+  const [infos, setInfos] = useState(null);
+  const chargerInfos = async () => {
+    if (!pinAdmin) return;
+    const { data, error } = await supabase.rpc('fournisseur_infos', { p_pin: pinAdmin });
+    if (error) return;                        // correction pas encore passée
+    const i = (data || [])[0] || null;
+    setInfos(i);
+    if (i && i.identifiant) setIdent((x) => x || i.identifiant);
+  };
+
   const charger = async () => {
     if (!pinAdmin) return;
+    chargerInfos();
     const { data, error } = await supabase.rpc('fournisseur_journal_admin', {
       p_pin: pinAdmin, p_jours: 60,
     });
@@ -8084,6 +8095,20 @@ function AdminFournisseur({ showToast, pinAdmin, onLu }) {
           Le mot de passe actuel ne peut pas être affiché — seule une empreinte est
           conservée en base. On ne peut que le remplacer.
         </div>
+        {infos && (
+          <div className="vp-ajout" style={{ marginTop: 10 }}>
+            Identifiant en cours : <b>{infos.identifiant}</b>
+            <div className="vp-sub" style={{ marginTop: 4 }}>
+              Modifié le {new Date(infos.maj).toLocaleDateString('fr-FR', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+              })}
+              {' · '}{infos.sessions > 0
+                ? `${infos.sessions} session(s) ouverte(s)`
+                : 'aucune session ouverte'}
+              {!infos.actif && ' · compte désactivé'}
+            </div>
+          </div>
+        )}
         <div className="vp-field">
           <label className="vp-label">Identifiant</label>
           <input className="vp-input" value={ident} onChange={(e) => setIdent(e.target.value)}
