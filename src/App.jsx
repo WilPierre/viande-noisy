@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-02a · fusion doublons et rappel commande';
+const VERSION = '2026-12-04a · texte sortant sans pictogrammes';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1123,23 +1123,43 @@ function normaliser(s) {
    ancien qui s'affiche partout, les autres sont simplement retirés.
    L'affichage DANS l'application n'est pas touché — seuls les textes
    copiés ou envoyés passent par ici. */
+/* Remplacements pour le texte qui SORT de l'application (WhatsApp,
+   passerelle d'alerte). Tout arrive en texte simple : les pictogrammes
+   qui portent du sens deviennent des mots, les autres disparaissent.
+   On ne remplace plus un emoji par un autre symbole — c'est l'erreur
+   qui restait : ☺ et ❌ tiennent sur trois octets au lieu de quatre,
+   mais ils se font casser exactement pareil en chemin. */
 const EMOJI_SURS = {
   '🥩': '', '🍖': '', '🍗': '', '🥓': '', '🌭': '',
-  '😊': '☺', '🙂': '☺',
+  '😊': '', '🙂': '', '🙏': '', '👍': '',
   '🎂': '', '🎁': '', '🎉': '', '🥂': '',
-  '🌙': '☾', '🔥': '', '⚡': '⚡',
-  '📝': '✎', '📋': '', '📄': '', '📣': '', '💬': '',
-  '🤝': '', '🏷': '', '🛒': '', '💰': '', '📦': '',
+  '🌙': '', '🔥': '', '⚡': '', '⭐': '', '🌟': '',
+  '📝': '', '📋': '', '📄': '', '📣': '', '💬': '', '🧾': '',
+  '🤝': '', '🏷': '', '🛒': '', '💰': '', '📦': '', '🔑': '',
   '🥇': '1.', '🥈': '2.', '🥉': '3.',
-  '👉': '→', '🔁': '↻', '🕑': '', '🕒': '',
-  '🟢': '', '🔴': '', '📷': '', '🇫': '', '🇷': '',
+  '👉': '-', '🔁': '', '🕑': '', '🕒': '', '⏳': '',
+  '🟢': '', '🔴': '', '🟠': '', '📷': '', '🇫': '', '🇷': '',
+  '✅': '', '☑': '', '✔': '', '✓': '',
+  '❌': '', '⚠️': '', '⚠': '', '❗': '!', '❓': '?',
+  '☺': '', '☾': '', '✎': '', '→': '-', '↻': '',
+  '−': '-',   // vrai signe moins : on reste sur le trait d'union
 };
 function texteSortant(t) {
   let x = String(t === null || t === undefined ? '' : t);
   Object.keys(EMOJI_SURS).forEach((k) => { x = x.split(k).join(EMOJI_SURS[k]); });
-  // tout ce qui reste hors du jeu de caractères sûr est retiré,
-  // y compris les sélecteurs de variante laissés orphelins
-  x = x.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '').replace(/[\uFE0F\uFE0E]/g, '');
+  /* Puis on retire tout ce qui reste de pictographique, par blocs :
+       D800-DFFF  emoji sur quatre octets
+       2190-21FF  flèches            2300-23FF  symboles techniques
+       2460-24FF  nombres encerclés  25A0-27BF  formes, symboles, dingbats
+       2900-297F  flèches suppl.     2B00-2BFF  symboles et flèches
+       FE0E/FE0F  sélecteurs de variante, 20E3 touches
+     Volontairement épargnés, parce qu'ils passent sans problème et
+     qu'ils servent : • — ’ (2000-206F), € (20A0-20CF), ≈ (2200-22FF),
+     × (00D7) et toutes les lettres accentuées. */
+  x = x
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+    .replace(/[\u2190-\u21FF\u2300-\u23FF\u2460-\u24FF\u25A0-\u27BF\u2900-\u297F\u2B00-\u2BFF\u3030\u303D\u3297\u3299]/g, '')
+    .replace(/[\uFE0E\uFE0F\u20E3]/g, '');
   // les retraits laissent des espaces en trop
   return x.replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+/gm, '').trim();
 }
