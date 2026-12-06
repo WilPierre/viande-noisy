@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-06b · paniers en cours et relance';
+const VERSION = '2026-12-06c · porte membres, admin epargne';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2817,7 +2817,8 @@ export default function App() {
   /* Boutique réservée aux membres : la porte remplace la boutique.
      L'admin et l'espace de Patrice ne sont pas concernés, ils ont
      leur propre clé. */
-  const porteFermee = !!settings && !!settings.acces_membres && !session;
+  const porteFermee = view === 'client'
+    && !!settings && !!settings.acces_membres && !session;
 
   const prochaineReelle = useMemo(() => {
     if (!settings) return null;
