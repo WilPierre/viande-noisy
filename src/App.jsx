@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-04b · identifiant Patrice visible';
+const VERSION = '2026-12-06a · page d accueil membres';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2400,6 +2400,38 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-phare-b{display:flex;gap:9px;margin-top:13px}
 .vp-phare-b .vp-cta{margin-top:0;flex:1}
 
+/* ---- page d'accueil, boutique réservée aux membres ----
+   Elle doit donner envie d'entrer, pas ressembler à une porte close.
+   Le dégradé chaud et le grand titre font le travail ; tout le reste
+   tient en deux boutons. */
+.vp-porte{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:40px 22px calc(28px + env(safe-area-inset-bottom,0px));
+  text-align:center;background:
+    radial-gradient(120% 90% at 50% -10%, #FFF3E2 0%, rgba(255,243,226,0) 62%),
+    radial-gradient(90% 70% at 110% 108%, #F6E3E3 0%, rgba(246,227,227,0) 60%),
+    var(--paper)}
+[data-theme="sombre"] .vp-porte{background:
+  radial-gradient(120% 90% at 50% -10%, #2A2016 0%, rgba(42,32,22,0) 62%),
+  radial-gradient(90% 70% at 110% 108%, #2A1A1A 0%, rgba(42,26,26,0) 60%),
+  var(--paper)}
+.vp-porte-in{width:100%;max-width:380px}
+.vp-porte-logo{width:92px;height:auto;margin:0 auto 14px;display:block}
+.vp-porte-t{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:38px;
+  font-weight:800;letter-spacing:-.04em;line-height:1}
+.vp-porte-s{font-size:14.5px;color:var(--muted);line-height:1.5;margin-top:12px}
+.vp-porte-chip{display:inline-flex;align-items:center;gap:8px;margin-top:18px;
+  padding:9px 15px;border-radius:999px;background:var(--card);border:1px solid var(--line);
+  font-size:12.5px;font-weight:600;box-shadow:var(--shadow)}
+.vp-porte-chip i{width:8px;height:8px;border-radius:50%;background:var(--green);
+  flex:0 0 auto;font-style:normal}
+.vp-porte-chip.off i{background:var(--muted)}
+.vp-porte-b{display:flex;flex-direction:column;gap:10px;margin-top:26px}
+.vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
+  text-decoration:underline;padding:10px;cursor:pointer}
+.vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
+.vp-porte-f{font-size:11.5px;color:var(--muted);margin-top:26px}
+.vp-porte-f a{color:inherit}
+
 /* ---- rappel de la commande déjà passée ----
    Visible pendant qu'on fait ses courses, pas seulement au moment de
    valider : c'est là qu'on se demande « est-ce que j'avais pris du
@@ -2558,6 +2590,7 @@ export default function App() {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session || null));
     const { data: sub } = supabase.auth.onAuthStateChange((evenement, s) => {
+      sessionRef.current = s || null;
       setSession(s || null);
       /* Le lien de récupération reçu par mail ouvre l'app avec une
          session spéciale. Sans ce branchement, il ne se passait rien :
@@ -2630,6 +2663,7 @@ export default function App() {
      rafraîchissement — pour un catalogue qu'il ne verra jamais.
      L'admin, lui, a besoin de tout voir. */
   const vueRef = useRef(view);
+  const sessionRef = useRef(null);
   const loadBase = async () => {
     if (!supabase) return;
     const { data: s } = await supabase.from('viande_settings').select('*').eq('id', 1).single();
@@ -2639,6 +2673,11 @@ export default function App() {
        vente dans son navigateur : il suffit d'ouvrir les outils de
        développement pour les y lire. On ne les envoie donc pas. */
     if (vueRef.current === 'fournisseur') { setProduits([]); return; }
+    /* Même raisonnement derrière la porte : inutile d'envoyer le
+       catalogue au navigateur de quelqu'un qui ne doit pas le voir. */
+    if (vueRef.current === 'client' && s && s.acces_membres && !sessionRef.current) {
+      setProduits([]); return;
+    }
     const pourAdmin = vueRef.current === 'admin';
     let req = supabase.from('viande_produits').select('*').order('ordre');
     if (!pourAdmin) req = req.eq('brouillon', false);
@@ -2689,6 +2728,12 @@ export default function App() {
     loadBase();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
+  // se connecter ouvre la porte : le catalogue doit alors être chargé
+  useEffect(() => {
+    sessionRef.current = session;
+    loadBase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session && session.user.id]);
   useEffect(() => {
     loadBase();
     if (!supabase) return;
@@ -2760,6 +2805,11 @@ export default function App() {
      pas celle du calendrier habituel : c'est la reprise. Sans ça l'app
      annonçait deux dates contradictoires — la reprise dans le bandeau,
      et le calendrier ordinaire juste en dessous. */
+  /* Boutique réservée aux membres : la porte remplace la boutique.
+     L'admin et l'espace de Patrice ne sont pas concernés, ils ont
+     leur propre clé. */
+  const porteFermee = !!settings && !!settings.acces_membres && !session;
+
   const prochaineReelle = useMemo(() => {
     if (!settings) return null;
     if (!(conges && conges.bloque)) return prochaineAt;
@@ -2802,6 +2852,9 @@ export default function App() {
 
       {view === 'fournisseur' ? (
         <Fournisseur settings={settings} showToast={showToast} />
+      ) : porteFermee ? (
+        <PageAccueil settings={settings} ouvert={ouvert}
+          prochaineAt={prochaineReelle} showToast={showToast} />
       ) : view === 'admin' ? (
         <Admin
           settings={settings} produits={produits} ouvert={ouvert}
@@ -6800,6 +6853,93 @@ function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToas
       </button>
       <div className="vp-sub" style={{ marginTop: 8, textAlign: 'center' }}>
         Journée : {fmtDateCourt(settings.date_vente)}. Les poids et prix se corrigent ensuite dans Pesées.
+      </div>
+    </div>
+  );
+}
+
+/* ---- la porte d'entrée ----
+   Affichée à la place de la boutique quand l'accès est réservé aux
+   membres et que personne n'est connecté. Elle ne montre aucun
+   produit et aucun prix : juste de quoi entrer, et une raison de le
+   faire. Le catalogue n'est même pas chargé (voir loadBase). */
+function PageAccueil({ settings, ouvert, prochaineAt, showToast }) {
+  const [mode, setMode] = useState('');
+  const [nbVoisins, setNbVoisins] = useState(0);
+
+  useEffect(() => {
+    if (!supabase || !settings.date_vente) return;
+    let vivant = true;
+    supabase.rpc('nb_voisins_du_jour', { p_date: settings.date_vente })
+      .then(({ data, error }) => {
+        if (vivant && !error) setNbVoisins(Number(data) || 0);
+      });
+    return () => { vivant = false; };
+  }, [settings.date_vente]);
+
+  if (mode) {
+    return (
+      <div className="vp-app">
+        <div style={{ paddingTop: 28 }}>
+          <EcranAuth showToast={showToast} modeInitial={mode}
+            onFermer={() => setMode('')} onFait={() => setMode('')} />
+        </div>
+      </div>
+    );
+  }
+
+  const hFerm = String(settings.heure_fermeture || '19:30').replace(':', 'h');
+  const statut = ouvert
+    ? `Commandes ouvertes jusqu'à ${hFerm}`
+    : prochaineAt
+      ? texteReouverture(prochaineAt)
+      : 'Commandes fermées pour le moment';
+
+  return (
+    <div className="vp-porte">
+      <div className="vp-porte-in">
+        <img src="/logo-mouton.png" alt="" className="vp-porte-logo" />
+        <h1 className="vp-porte-t">{settings.titre}</h1>
+        <p className="vp-porte-s">
+          La commande groupée de viande entre voisins.<br />
+          On commande ensemble, on retire le lendemain.
+        </p>
+
+        <div className={`vp-porte-chip ${ouvert ? '' : 'off'}`}>
+          <i />
+          <span>{statut}</span>
+        </div>
+
+        {nbVoisins > 0 && (
+          <div className="vp-porte-s" style={{ marginTop: 12, fontSize: 13 }}>
+            <b>{nbVoisins} personne{nbVoisins > 1 ? 's' : ''}</b>
+            {nbVoisins > 1 ? ' ont' : ' a'} déjà commandé aujourd'hui.
+          </div>
+        )}
+
+        <div className="vp-porte-b">
+          <button className="vp-cta" style={{ marginTop: 0 }}
+            onClick={() => setMode('connexion')}>
+            J'ai déjà un compte
+          </button>
+          <button className="vp-btn ghost" onClick={() => setMode('inscription')}>
+            Créer mon compte
+          </button>
+        </div>
+
+        <button className="vp-porte-lien" onClick={() => setMode('oubli')}>
+          Mot de passe oublié
+        </button>
+
+        <p className="vp-porte-p">
+          La boutique est réservée aux voisins du groupe. Le compte est gratuit
+          et prend deux minutes : il sert à retrouver tes commandes et tes
+          factures, et à savoir à qui remettre quoi le jour du retrait.
+        </p>
+
+        <div className="vp-porte-f">
+          <a href="https://enkraj.fr" target="_blank" rel="noreferrer">enkraj.fr</a>
+        </div>
       </div>
     </div>
   );
@@ -11959,6 +12099,34 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
           </div>
           <div className={`vp-toggle ${f.precommande_active ? 'on' : ''}`} onClick={basculerPrecommande} />
         </div>
+      </div>
+
+      <div className="vp-section">
+        <div className="vp-srow">
+          <div>
+            <div className="vp-h2" style={{ fontSize: 16 }}>
+              {settings.acces_membres ? '🔒 Boutique réservée aux membres' : 'Boutique ouverte à tous'}
+            </div>
+            <div className="vp-sub">
+              {settings.acces_membres
+                ? "Sans compte, on arrive sur une page d'accueil : connexion, création de compte, mot de passe oublié. Aucun produit, aucun prix."
+                : "N'importe qui avec le lien voit les produits et les prix sans se connecter."}
+            </div>
+          </div>
+          <div className={`vp-toggle ${settings.acces_membres ? 'on' : ''}`}
+            onClick={() => ecrirePhare(
+              { acces_membres: !settings.acces_membres },
+              !settings.acces_membres
+                ? 'Boutique réservée aux membres'
+                : 'Boutique ouverte à tous',
+            )} />
+        </div>
+        {settings.acces_membres && (
+          <div className="vp-rupt-note" style={{ marginTop: 10 }}>
+            Les liens produit que tu colles dans WhatsApp demanderont une connexion
+            avant de s'ouvrir. Pense-y si tu cherches à recruter de nouveaux voisins.
+          </div>
+        )}
       </div>
 
       <div className="vp-section">
