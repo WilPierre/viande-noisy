@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-06a · page d accueil membres';
+const VERSION = '2026-12-06b · paniers en cours et relance';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -412,6 +412,15 @@ async function partagerLien(titre, url, showToast) {
   }
   if (await copier(url)) showToast('Lien copié — colle-le dans WhatsApp');
   else showToast('Impossible de copier le lien');
+}
+
+/* Numéro au format international sans « + », tel que l'attend wa.me. */
+function numeroWa(tel) {
+  const d = String(tel || '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('33')) return d;
+  if (d.startsWith('0')) return `33${d.slice(1)}`;
+  return d;
 }
 
 function lienProduit(p) {
@@ -4486,6 +4495,34 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
     ecrirePanierStocke({ date: settings.date_vente, cart, choix, nom, tel, note, demandes });
   }, [cart, choix, nom, tel, note, demandes, settings.date_vente]);
 
+  /* ---- le panier d'un membre connecté est aussi gardé en base ----
+     Deux raisons : il le retrouve d'un téléphone à l'autre, et Wil
+     voit qu'un panier est resté en plan avant la fermeture. On
+     n'enregistre que le nombre de lignes et le montant — pas le
+     détail : pour relancer quelqu'un, « 3 produits, 42 € » suffit.
+     Écriture différée de 2 secondes, sinon chaque appui sur « + »
+     déclencherait un aller-retour. */
+  useEffect(() => {
+    if (!session || !supabase || !settings.date_vente) return undefined;
+    const t = setTimeout(async () => {
+      try {
+        if (lignes.length === 0) {
+          await supabase.from('viande_paniers').delete().eq('user_id', session.user.id);
+          return;
+        }
+        await supabase.from('viande_paniers').upsert({
+          user_id: session.user.id,
+          date_vente: settings.date_vente,
+          nb_lignes: lignes.length,
+          total: cts(total),
+          maj: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
+      } catch (e) { /* la boutique marche sans : on n'embête personne */ }
+    }, 2000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart, session && session.user.id, settings.date_vente]);
+
   // prévient une seule fois que le panier a été retrouvé
   const [reprisSignale, setReprisSignale] = useState(false);
   useEffect(() => {
@@ -4867,6 +4904,10 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
       setAlerteDoublon(false);
       setPanierOuvert(false);
       viderPanierStocke();
+      if (session) {
+        supabase.from('viande_paniers').delete().eq('user_id', session.user.id)
+          .then(() => {}, () => {});
+      }
       setCart({}); setChoix({}); setDemandes([]); setNom(''); setTel(''); setNote('');
       chargerDeja(); // la liste des commandes du jour est à relire
       if (rechargerStock) rechargerStock(); // le stock vient de bouger
@@ -6393,7 +6434,7 @@ function Admin({ settings, produits, ouvert, estSemaine, enLigne, commandees, re
       )}
 
       {tab === 'commandes' && <AdminCommandes commandes={commandes} ouvert={ouvert} reload={loadCommandes} showToast={showToast}
-        produits={produits} settings={settingsJour} />}
+        produits={produits} settings={settingsJour} pinAdmin={pinValide} />}
       {tab === 'produits' && <AdminProduits produits={produits} settings={settingsJour} commandees={commandees} reload={reload} showToast={showToast} pinAdmin={pinValide} />}
       {tab === 'export' && <AdminExport commandes={commandes} produits={produits} settings={settingsJour} showToast={showToast} />}
       {tab === 'pesees' && <AdminPesees commandes={commandes} produits={produits} settings={settingsJour} reload={loadCommandes} showToast={showToast} />}
@@ -7289,8 +7330,44 @@ function Fournisseur({ settings, showToast }) {
 }
 
 /* ---------- Admin : Commandes ---------- */
-function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settings }) {
+function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settings, pinAdmin }) {
   const [saisie, setSaisie] = useState(false);
+
+  /* ---- paniers restés en plan ----
+     Des voisins ont rempli un panier sans valider. Une heure avant la
+     fermeture, c'est le moment de leur faire signe : un oubli coûte
+     une commande à eux et une marge à toi. */
+  const [paniers, setPaniers] = useState([]);
+  const chargerPaniers = async () => {
+    if (!pinAdmin) return;
+    const { data, error } = await supabase.rpc('paniers_en_cours', { p_pin: pinAdmin });
+    if (error) return;                 // migration pas encore passée
+    setPaniers((data || []).filter((p) => !p.a_commande));
+  };
+  useEffect(() => {
+    chargerPaniers();
+    const t = setInterval(chargerPaniers, 120000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinAdmin]);
+
+  const resteAvantFin = (() => {
+    const j = dateDepuis(settings.date_vente);
+    if (!j || !ouvert) return null;
+    return horodatage(j, settings.heure_fermeture || '19:30') - Date.now();
+  })();
+  const derniereHeure = resteAvantFin !== null && resteAvantFin > 0 && resteAvantFin <= 3600000;
+
+  const messageRelance = (p) => {
+    const h = String(settings.heure_fermeture || '19:30').replace(':', 'h');
+    const quand = derniereHeure
+      ? "Il reste moins d'une heure"
+      : `Les commandes ferment à ${h}`;
+    return `Bonjour ${p.nom}, tu as ${p.nb_lignes} produit(s) dans ton panier `
+      + `sur ${settings.titre} (environ ${eur(Number(p.total) || 0)}), `
+      + `mais la commande n'est pas encore validée. ${quand} : `
+      + 'https://viande-noisy.vercel.app';
+  };
 
   /* ---- doublons de la journée ----
      Deux commandes au même nom le même jour : soit la personne a
@@ -7745,6 +7822,51 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
         <button className="vp-saisie-ouvrir" onClick={() => setSaisie(true)}>
           <span>＋</span> Saisir une commande pour quelqu'un
         </button>
+      )}
+
+      {paniers.length > 0 && (
+        <div className={derniereHeure ? 'vp-doublon' : 'vp-note'} style={{ textAlign: 'left' }}>
+          <b>
+            {derniereHeure && '⏳ '}
+            {paniers.length} panier{paniers.length > 1 ? 's' : ''} rempli
+            {paniers.length > 1 ? 's' : ''} mais pas validé{paniers.length > 1 ? 's' : ''}
+          </b>
+          <div className="vp-sub" style={{ marginTop: 4 }}>
+            {derniereHeure
+              ? "Moins d'une heure avant la fermeture — c'est le moment de leur faire signe."
+              : 'Des voisins ont commencé une commande sans la terminer.'}
+          </div>
+
+          {paniers.map((p, i) => (
+            <div className="vp-doublon-l" key={`pan-${i}`}>
+              <span style={{ minWidth: 0 }}>
+                <b>{p.nom}</b>
+                <small style={{ display: 'block', color: 'var(--muted)', fontSize: 12 }}>
+                  {p.nb_lignes} produit{p.nb_lignes > 1 ? 's' : ''} · {eur(Number(p.total) || 0)}
+                  {' · '}dernier ajout {new Date(p.maj).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                </small>
+              </span>
+              {numeroWa(p.telephone) ? (
+                <a className="vp-btn sm" style={{ flex: '0 0 auto', textDecoration: 'none' }}
+                  href={`https://wa.me/${numeroWa(p.telephone)}?text=${encodeURIComponent(texteSortant(messageRelance(p)))}`}
+                  target="_blank" rel="noreferrer">
+                  Relancer
+                </a>
+              ) : (
+                <button className="vp-btn ghost sm" style={{ flex: '0 0 auto' }}
+                  onClick={async () => {
+                    (await copier(messageRelance(p))) && showToast('Message copié');
+                  }}>
+                  Copier
+                </button>
+              )}
+            </div>
+          ))}
+
+          <div className="vp-sub" style={{ marginTop: 8 }}>
+            Un panier disparaît d'ici dès que la commande est validée.
+          </div>
+        </div>
       )}
 
       {doublons.map((groupe) => (
