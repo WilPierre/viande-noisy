@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-06c · porte membres, admin epargne';
+const VERSION = '2026-12-06d · porte de service organisateur';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2438,6 +2438,8 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
   text-decoration:underline;padding:10px;cursor:pointer}
 .vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
+.vp-porte-srv{background:none;border:0;padding:0;font:inherit;color:inherit;
+  opacity:.7;cursor:pointer;text-decoration:underline}
 .vp-porte-f{font-size:11.5px;color:var(--muted);margin-top:26px}
 .vp-porte-f a{color:inherit}
 
@@ -6981,6 +6983,10 @@ function PageAccueil({ settings, ouvert, prochaineAt, showToast }) {
 
         <div className="vp-porte-f">
           <a href="https://enkraj.fr" target="_blank" rel="noreferrer">enkraj.fr</a>
+          <span aria-hidden="true"> · </span>
+          <button className="vp-porte-srv" onClick={() => { window.location.hash = 'admin'; }}>
+            Organisateur
+          </button>
         </div>
       </div>
     </div>
