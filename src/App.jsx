@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-06d · porte de service organisateur';
+const VERSION = '2026-12-07a · detail des paniers en attente';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -2438,6 +2438,10 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
   text-decoration:underline;padding:10px;cursor:pointer}
 .vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
+.vp-panier-d{flex-basis:100%;margin-top:8px;padding:10px 12px;
+  border-radius:12px;background:rgba(0,0,0,.04)}
+.vp-panier-l{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:14px}
+.vp-panier-l b{flex:0 0 auto;min-width:46px}
 .vp-porte-srv{background:none;border:0;padding:0;font:inherit;color:inherit;
   opacity:.7;cursor:pointer;text-decoration:underline}
 .vp-porte-f{font-size:11.5px;color:var(--muted);margin-top:26px}
@@ -4518,6 +4522,13 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
           date_vente: settings.date_vente,
           nb_lignes: lignes.length,
           total: cts(total),
+          /* Le détail sert à Wil quand quelqu'un lui demande par SMS
+             de valider à sa place. On n'envoie que des identifiants
+             et des quantités, jamais de prix : ils sont recalculés
+             côté admin depuis le catalogue. */
+          lignes: lignes.map(({ p, v, q }) => ({
+            p: p.id, v: v ? v.id : null, q,
+          })),
           maj: new Date().toISOString(),
         }, { onConflict: 'user_id' });
       } catch (e) { /* la boutique marche sans : on n'embête personne */ }
@@ -6460,15 +6471,18 @@ function Admin({ settings, produits, ouvert, estSemaine, enLigne, commandees, re
    Deux usages : compléter la commande de quelqu'un après un oubli,
    ou créer une commande pour une personne qui n'est pas passée par
    la boutique. La saisie ignore le calendrier et les horaires. */
-function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToast }) {
-  const [mode, setMode] = useState(commandes.length > 0 ? 'ajout' : 'nouvelle');
+function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToast, depart }) {
+  /* « depart » = un panier laissé en plan qu'on valide à la place du
+     voisin. On crée alors une commande neuve à son nom, pré-remplie. */
+  const [mode, setMode] = useState(
+    depart ? 'nouvelle' : (commandes.length > 0 ? 'ajout' : 'nouvelle'));
   const [cibleId, setCibleId] = useState(commandes[0] ? commandes[0].id : '');
   const [membres, setMembres] = useState([]);
   const [reperes, setReperes] = useState({});
   const [membreId, setMembreId] = useState('');
   const [filtreMembre, setFiltreMembre] = useState('');
-  const [nom, setNom] = useState('');
-  const [tel, setTel] = useState('');
+  const [nom, setNom] = useState((depart && depart.nom) || '');
+  const [tel, setTel] = useState((depart && depart.telephone) || '');
   const [note, setNote] = useState('');
   const [recherche, setRecherche] = useState('');
   const [choisi, setChoisi] = useState(null);
@@ -6478,7 +6492,20 @@ function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToas
   // produit hors catalogue : les prix sont saisis à la main
   const [prixPat, setPrixPat] = useState('');
   const [prixWil, setPrixWil] = useState('');
-  const [lignes, setLignes] = useState([]); // { cle, p, v, q, pr, aChiffrer }
+  const [lignes, setLignes] = useState(() => {
+    if (!depart || !Array.isArray(depart.lignes)) return [];
+    /* On reconstruit les lignes depuis le catalogue : un produit
+       retiré ou une variante supprimée entre-temps est simplement
+       ignoré, plutôt que de faire échouer toute la saisie. */
+    return depart.lignes.map((l, i) => {
+      const p = produits.find((x) => String(x.id) === String(l.p));
+      if (!p) return null;
+      const vs = variantesDe(p);
+      const v = l.v ? vs.find((x) => String(x.id) === String(l.v)) : null;
+      if (vs.length && !v) return null;
+      return { cle: `${p.id}|${v ? v.id : ''}|d${i}`, p, v, q: l.q, pr: null, aChiffrer: false };
+    }).filter(Boolean);
+  }); // { cle, p, v, q, pr, aChiffrer }
 
   // montant d'une ligne : sur le poids réel s'il est connu, sinon estimé
   const montantLigne = (p, v, q2, pr, champ) => (
@@ -6490,7 +6517,11 @@ function AdminSaisie({ commandes, produits, settings, onFait, onFermer, showToas
     Promise.all([
       supabase.from('viande_clients').select('id, nom, telephone, alias_whatsapp').order('nom'),
       chargerReperes(),
-    ]).then(([{ data }, reps]) => { setMembres(data || []); setReperes(reps || {}); });
+    ]).then(([{ data }, reps]) => {
+      setMembres(data || []); setReperes(reps || {});
+      if (depart && depart.user_id) setMembreId(String(depart.user_id));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* Cinq Nicolas dans la liste : le prénom ne suffit pas à les
@@ -7345,6 +7376,8 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
      fermeture, c'est le moment de leur faire signe : un oubli coûte
      une commande à eux et une marge à toi. */
   const [paniers, setPaniers] = useState([]);
+  const [panierOuvert, setPanierOuvert] = useState(null);   // user_id déplié
+  const [panierValide, setPanierValide] = useState(null);   // panier en cours de saisie
   const chargerPaniers = async () => {
     if (!pinAdmin) return;
     const { data, error } = await supabase.rpc('paniers_en_cours', { p_pin: pinAdmin });
@@ -7364,6 +7397,21 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
     return horodatage(j, settings.heure_fermeture || '19:30') - Date.now();
   })();
   const derniereHeure = resteAvantFin !== null && resteAvantFin > 0 && resteAvantFin <= 3600000;
+
+  /* Un panier est stocké en identifiants ; on le relit avec le
+     catalogue pour l'afficher en français. */
+  const detailPanier = (p) => (Array.isArray(p.lignes) ? p.lignes : []).map((l) => {
+    const prod = produits.find((x) => String(x.id) === String(l.p));
+    if (!prod) return { nom: 'Produit retiré du catalogue', q: l.q, perdu: true };
+    const vs = variantesDe(prod);
+    const v = l.v ? vs.find((x) => String(x.id) === String(l.v)) : null;
+    return {
+      nom: `${prod.nom}${v ? ` — ${v.nom}` : ''}`,
+      q: l.q,
+      unite: prod.mode_vente === 'kg' ? 'kg' : '',
+      perdu: vs.length > 0 && !v,
+    };
+  });
 
   const messageRelance = (p) => {
     const h = String(settings.heure_fermeture || '19:30').replace(':', 'h');
@@ -7821,6 +7869,17 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
 
   return (
     <>
+      {panierValide && (
+        <AdminSaisie key={`pan-${panierValide.user_id}`}
+          commandes={commandes} produits={produits} settings={settings}
+          showToast={showToast} depart={panierValide}
+          onFermer={() => setPanierValide(null)}
+          onFait={() => {
+            setPanierValide(null); setPanierOuvert(null);
+            reload(); chargerPaniers();
+          }} />
+      )}
+
       {saisie ? (
         <AdminSaisie commandes={commandes} produits={produits} settings={settings}
           showToast={showToast} onFermer={() => setSaisie(false)}
@@ -7853,6 +7912,11 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
                   {' · '}dernier ajout {new Date(p.maj).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
                 </small>
               </span>
+              <button className="vp-btn ghost sm" style={{ flex: '0 0 auto' }}
+                onClick={() => setPanierOuvert(
+                  panierOuvert === p.user_id ? null : p.user_id)}>
+                {panierOuvert === p.user_id ? 'Masquer' : 'Voir'}
+              </button>
               {numeroWa(p.telephone) ? (
                 <a className="vp-btn sm" style={{ flex: '0 0 auto', textDecoration: 'none' }}
                   href={`https://wa.me/${numeroWa(p.telephone)}?text=${encodeURIComponent(texteSortant(messageRelance(p)))}`}
@@ -7866,6 +7930,35 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
                   }}>
                   Copier
                 </button>
+              )}
+
+              {panierOuvert === p.user_id && (
+                <div className="vp-panier-d">
+                  {detailPanier(p).length === 0 ? (
+                    <div className="vp-sub">
+                      Détail indisponible — ce panier date d'avant la mise à jour.
+                    </div>
+                  ) : (
+                    <>
+                      {detailPanier(p).map((d, j) => (
+                        <div className="vp-panier-l" key={`d-${j}`}>
+                          <b>{num(d.q)}{d.unite}</b>
+                          <span style={{ color: d.perdu ? 'var(--muted)' : 'inherit' }}>
+                            {d.nom}
+                          </span>
+                        </div>
+                      ))}
+                      <button className="vp-btn sm" style={{ marginTop: 8 }}
+                        onClick={() => { setPanierValide(p); setSaisie(false); }}>
+                        Valider cette commande pour {p.nom}
+                      </button>
+                      <div className="vp-sub" style={{ marginTop: 6 }}>
+                        Ne le fais que s'il te l'a demandé : tu pourras tout
+                        relire et corriger avant d'enregistrer.
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
             </div>
           ))}
