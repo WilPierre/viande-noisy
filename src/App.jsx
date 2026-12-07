@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-07a · detail des paniers en attente';
+const VERSION = '2026-12-07b · heure de bascule reglable';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1025,6 +1025,24 @@ function texteReouverture(ts) {
 }
 
 /* ---- DLC ---- */
+/* ---- quelle journée de vente sommes-nous ? ----
+   Avant l'heure de bascule : aujourd'hui. Après : la prochaine
+   journée de vente, pour qu'une commande tardive ne vienne pas se
+   poser sur la liste qu'on vient d'imprimer. Avec 00:00 (le défaut)
+   cette fonction rend exactement la date du jour : le comportement
+   d'avant, à l'identique. */
+function jourVenteCourant(heureBascule) {
+  const auj = aujourdhuiStr();
+  const hb = String(heureBascule || '00:00');
+  if (!/^\d{2}:\d{2}$/.test(hb) || hb === '00:00') return auj;
+  const d = new Date();
+  const maintenant = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (maintenant < hb) return auj;
+  const suivants = prochainsJoursVente(auj, 1);
+  if (suivants.length) return suivants[0];
+  return dateStr(joursPlusTard(dateDepuis(auj), 1));   // filet : demain
+}
+
 function aujourdhuiStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2765,18 +2783,20 @@ export default function App() {
     return () => { supabase.removeChannel(ch); clearInterval(poll); };
   }, []);
 
-  // La journée de vente doit toujours désigner aujourd'hui. Jusqu'ici la
-  // mise à jour n'avait lieu qu'à l'ouverture de l'onglet Réglages : si on
-  // n'y passait pas, la date restait bloquée sur un jour passé et l'admin
-  // comme les nouvelles commandes se rattachaient au mauvais jour.
+  /* La journée de vente suit l'horloge. Jusqu'ici elle changeait à
+     minuit ; avec heure_bascule réglée, elle passe à la prochaine
+     journée de vente dès l'heure choisie, pour qu'une commande
+     tardive n'atterrisse pas sur la liste déjà imprimée.
+     On recalcule à chaque minute (now), sinon un onglet resté
+     ouvert toute la soirée ne verrait jamais l'heure tourner. */
   useEffect(() => {
     if (!supabase || !settings) return;
-    const auj = aujourdhuiStr();
-    if (settings.date_vente === auj) return;
-    supabase.from('viande_settings').update({ date_vente: auj }).eq('id', 1)
+    const cible = jourVenteCourant(settings.heure_bascule);
+    if (settings.date_vente === cible) return;
+    supabase.from('viande_settings').update({ date_vente: cible }).eq('id', 1)
       .then(() => loadBase());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings && settings.date_vente]);
+  }, [settings && settings.date_vente, settings && settings.heure_bascule, now]);
 
   // Jour de la semaine en temps réel (0=dim, 6=sam)
   const jourSemaine = useMemo(() => new Date(now).getDay(), [now]);
@@ -11923,6 +11943,7 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
     heure_dimanche: settings.heure_dimanche || '12:00',
     phare_accroche: settings.phare_accroche || '',
     heure_fermeture: settings.heure_fermeture,
+    heure_bascule: settings.heure_bascule || '00:00',
     vente_active: settings.vente_active,
     message_accueil: settings.message_accueil || '',
     style_boutique: settings.style_boutique || '',
@@ -12186,9 +12207,9 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
   const sauver = async () => {
     const { error } = await supabase.from('viande_settings').update({
       titre: f.titre.trim() || 'Viande Noisy',
-      date_vente: todayStr(),
+      date_vente: jourVenteCourant(f.heure_bascule),
       heure_ouverture: f.heure_ouverture, heure_fermeture: f.heure_fermeture,
-      heure_dimanche: f.heure_dimanche,
+      heure_dimanche: f.heure_dimanche, heure_bascule: f.heure_bascule,
       vente_active: f.vente_active, message_accueil: f.message_accueil.trim() || null,
       marge_defaut: nombre(f.marge_defaut) || 0,
       whatsapp_url: f.whatsapp_url.trim() || null,
@@ -12507,7 +12528,27 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
           <div>
             <label className="vp-label">Fermeture auto</label>
             <input className="vp-input" type="time" value={f.heure_fermeture} onChange={(e) => setF({ ...f, heure_fermeture: e.target.value })} />
+            <label className="vp-label" style={{ marginTop: 10 }}>Bascule vers la journée suivante</label>
+            <input className="vp-input" type="time" value={f.heure_bascule}
+              onChange={(e) => setF({ ...f, heure_bascule: e.target.value })} />
           </div>
+        </div>
+        <div className="vp-sub" style={{ marginTop: 8 }}>
+          {f.heure_bascule === '00:00' ? (
+            <>
+              <b>Bascule à minuit.</b> Une commande validée après la fermeture
+              se pose encore sur la liste du jour — pratique pour rattraper un
+              retardataire, gênant si tu as déjà imprimé.
+            </>
+          ) : (
+            <>
+              <b>Bascule à {String(f.heure_bascule).replace(':', 'h')}.</b> Passé
+              cette heure, une commande nouvelle part sur la prochaine journée
+              de vente : ta liste du soir ne bouge plus. Mets-la après ta
+              fermeture ({String(f.heure_fermeture || '19:30').replace(':', 'h')}),
+              jamais avant.
+            </>
+          )}
         </div>
         <div className="vp-sub" style={{ marginTop: 8 }}>
           Commandes ouvertes du <b>dimanche {f.heure_dimanche}</b> au <b>jeudi soir</b>, retrait le lendemain.
