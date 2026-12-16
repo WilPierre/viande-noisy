@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-16a · deux lieux de livraison';
+const VERSION = '2026-12-16b · lieux + commandes numerotees';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1048,6 +1048,35 @@ function jourVenteCourant(heureBascule) {
    le premier est le lieu par défaut. Une commande dont le lieu a été
    renommé depuis n'est jamais perdue : on l'affiche telle quelle. */
 const LIEUX_DEFAUT = ['NOISY', 'FACULTÉ'];
+
+/* ---- plusieurs commandes pour la même personne ----
+   Ce n'est pas toujours une erreur : certains en passent trois pour
+   pouvoir partager les notes ensuite. On les numérote donc au lieu
+   de crier au doublon — « Alex 1 », « Alex 2 », « Alex 3 ».
+   Le même calcul sert partout (commandes, pesées, notes imprimées,
+   liste d'encaissement), sinon la note nº2 de l'un serait la nº3
+   de l'autre. L'ordre est celui d'arrivée, le plus stable. */
+function cleIdentite(c) {
+  return String((c && (c.user_id || c.telephone || c.nom_client)) || '');
+}
+function rangCommande(c, toutes) {
+  const memes = (toutes || []).filter((x) => cleIdentite(x) === cleIdentite(c));
+  if (memes.length < 2) return { rang: 1, total: 1 };
+  const ordonnees = [...memes].sort((a, b) => {
+    const ta = String(a.created_at || ''), tb = String(b.created_at || '');
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
+  return {
+    rang: ordonnees.findIndex((x) => String(x.id) === String(c.id)) + 1,
+    total: ordonnees.length,
+  };
+}
+/* Le nom tel qu'il doit apparaître sur un écran ou sur du papier. */
+function nomAffiche(c, toutes) {
+  const { rang, total } = rangCommande(c, toutes);
+  return total > 1 ? `${c.nom_client} ${rang}` : String(c.nom_client || '');
+}
 function lieuxDe(settings) {
   const l = settings && settings.lieux;
   if (Array.isArray(l) && l.length) return l.filter((x) => String(x || '').trim() !== '');
@@ -2470,6 +2499,9 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
   text-decoration:underline;padding:10px;cursor:pointer}
 .vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
+.vp-badge-rang{display:inline-block;margin-left:7px;padding:1px 8px;border-radius:999px;
+  font-size:11.5px;font-weight:700;letter-spacing:.02em;vertical-align:middle;
+  background:rgba(0,0,0,.06);color:var(--muted)}
 .vp-lieu-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .vp-lieu-r{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
 .vp-lieu-e{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
@@ -8150,10 +8182,13 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
           <div className="vp-cmd" key={c.id}>
             <div className="vp-cmd-head">
               <span className="vp-cmd-name">
-                {c.nom_client}
+                {nomAffiche(c, commandes)}
                 {cmdDuClient(c).length > 1 && (
-                  <span className="vp-badge-dbl">
-                    {rangClient(c)}ᵉ / {cmdDuClient(c).length} — DOUBLON&nbsp;?
+                  /* Plus de « DOUBLON ? » hurlé sur chaque fiche : le
+                     numéro dit déjà qu'il y en a plusieurs, et le bloc
+                     de fusion en haut de page reste là si c'en est un. */
+                  <span className="vp-badge-rang">
+                    {rangClient(c)} sur {cmdDuClient(c).length}
                   </span>
                 )}
                 {pctRemise(c) > 0 && (
@@ -9775,7 +9810,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
         </tr>`;
       }).join('');
       return `<div class="bloc">
-        <h2 class="maj">${esc(c.nom_client)}</h2>
+        <h2 class="maj">${esc(nomAffiche(c, toutes))}</h2>
         <table class="pesee">
           <colgroup>
             <col class="c-prod"><col class="c-qte"><col class="c-poids"><col class="c-prix">
@@ -9922,7 +9957,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
                         textDecoration: dedans ? 'none' : 'line-through',
                         opacity: dedans ? 1 : 0.55,
                       }}>
-                        {c.nom_client}
+                        {nomAffiche(c, toutes)}
                         {c.statut === 'finalisee' && (
                           <span className="vp-pill" style={{ marginLeft: 6, color: 'var(--green)' }}>finalisée</span>
                         )}
@@ -10403,7 +10438,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
     return `• ${n} : ${num(poidsRetenu(l))} kg × ${eur(nombre(valWil(l)))} = ${eur(stLive(l))}\n`;
   };
   const noteClient = (c) => {
-    let t = `🥩 ${settings.titre} — ${fmtDateCourt(settings.date_vente)}\nNote de ${c.nom_client}\n\n`;
+    let t = `🥩 ${settings.titre} — ${fmtDateCourt(settings.date_vente)}\nNote de ${nomAffiche(c, toutesCmd)}\n\n`;
     (c.lignes || []).forEach((l) => { t += ligneTxt(l); });
     if (pctRemise(c) > 0) {
       t += `\nSous-total : ${eur(totalBrutCmd(c))}`;
@@ -10419,7 +10454,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   const recapGlobal = () => {
     let t = `🥩 Récap commandes — ${fmtDateCourt(settings.date_vente)}`
       + `${lieu ? ` — ${lieu}` : ''}\n\n`;
-    retenues.forEach((c) => { t += `${c.nom_client} : ${eur(totalCmd(c))}\n`; });
+    retenues.forEach((c) => { t += `${nomAffiche(c, toutesCmd)} : ${eur(totalCmd(c))}\n`; });
     t += `\nTotal groupe : ${eur(totalRetenu)}`;
     return t;
   };
@@ -10477,7 +10512,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
       </tr>`;
     }).join('');
     return `<div class="bloc note-client">
-      <h2>${esc(c.nom_client)}</h2>
+      <h2>${esc(nomAffiche(c, toutesCmd))}</h2>
       <div class="tel">${esc(settings.titre)} — ${esc(fmtDateCourt(settings.date_vente))}</div>
       <table class="notecl">
         <colgroup><col class="n-prod"><col class="n-det"><col class="n-tot"></colgroup>
@@ -10512,7 +10547,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
         <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}</div>
       </div></div>
       ${blocNote(c)}`;
-    if (!imprimerDocument(`Note ${c.nom_client}`, corps)) {
+    if (!imprimerDocument(`Note ${nomAffiche(c, toutesCmd)}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
   };
@@ -10534,7 +10569,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   const imprimerListe = () => {
     const rows = commandes.map((c) => `
       <tr>
-        <td class="prod">${esc(c.nom_client)}</td>
+        <td class="prod">${esc(nomAffiche(c, toutesCmd))}</td>
         <td class="qte gris">${esc(c.telephone || '')}</td>
         <td class="n tot">${esc(eur(totalCmd(c)))}</td>
         <td class="c"><span class="saisie"></span></td>
@@ -10583,7 +10618,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
         </tr>`;
       }).join('');
       return `<div class="bloc">
-        <h2>${esc(c.nom_client)}</h2>
+        <h2>${esc(nomAffiche(c, toutesCmd))}</h2>
         <div class="tel">${esc(c.telephone || '')}</div>
         <table class="totaux">
           <colgroup><col class="t-prod"><col class="t-det"><col class="t-pat"><col class="t-moi"></colgroup>
@@ -10736,7 +10771,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
           <div className="vp-section" key={c.id}>
             <div className="vp-srow">
               <div>
-                <div className="vp-h2" style={{ fontSize: 17 }}>{c.nom_client}</div>
+                <div className="vp-h2" style={{ fontSize: 17 }}>{nomAffiche(c, toutesCmd)}</div>
                 {c.telephone && <div className="vp-sub">{c.telephone}</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -10961,7 +10996,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
                             textDecoration: estExclu(c) ? 'line-through' : 'none',
                             opacity: estExclu(c) ? 0.55 : 1,
                           }}>
-                            {c.nom_client}
+                            {nomAffiche(c, toutesCmd)}
                             {c.statut === 'finalisee' && (
                               <span className="vp-pill" style={{ marginLeft: 6, color: 'var(--green)' }}>finalisée</span>
                             )}
@@ -11151,7 +11186,7 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
             <div className="vp-liste">
               {commandes.map((c) => (
                 <div className="vp-liste-l" key={c.id}>
-                  <span>{c.nom_client}</span>
+                  <span>{nomAffiche(c, toutesCmd)}</span>
                   <b>{eur(totalCmd(c))}</b>
                 </div>
               ))}
