@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-07b · heure de bascule reglable';
+const VERSION = '2026-12-16a · deux lieux de livraison';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1041,6 +1041,20 @@ function jourVenteCourant(heureBascule) {
   const suivants = prochainsJoursVente(auj, 1);
   if (suivants.length) return suivants[0];
   return dateStr(joursPlusTard(dateDepuis(auj), 1));   // filet : demain
+}
+
+/* ---- lieux de livraison ----
+   Deux tournées : NOISY et FACULTÉ. La liste vit dans les réglages,
+   le premier est le lieu par défaut. Une commande dont le lieu a été
+   renommé depuis n'est jamais perdue : on l'affiche telle quelle. */
+const LIEUX_DEFAUT = ['NOISY', 'FACULTÉ'];
+function lieuxDe(settings) {
+  const l = settings && settings.lieux;
+  if (Array.isArray(l) && l.length) return l.filter((x) => String(x || '').trim() !== '');
+  return LIEUX_DEFAUT;
+}
+function lieuDe(c, settings) {
+  return (c && String(c.lieu || '').trim()) || lieuxDe(settings)[0];
 }
 
 function aujourdhuiStr() {
@@ -2456,6 +2470,13 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
   text-decoration:underline;padding:10px;cursor:pointer}
 .vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
+.vp-lieu-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.vp-lieu-r{display:flex;align-items:center;gap:8px;margin:8px 0 2px}
+.vp-lieu-e{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.vp-lieu-s{flex:0 0 auto;font:inherit;font-weight:700;font-size:13px;padding:4px 10px;
+  border:1px solid var(--line);border-radius:999px;background:var(--card);color:inherit;
+  cursor:pointer}
+.vp-lieu-s:disabled{opacity:.5;cursor:default}
 .vp-panier-d{flex-basis:100%;margin-top:8px;padding:10px 12px;
   border-radius:12px;background:rgba(0,0,0,.04)}
 .vp-panier-l{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:14px}
@@ -7210,11 +7231,45 @@ function Fournisseur({ settings, showToast }) {
     } finally { setRupt(''); }
   };
 
+  /* ---- les deux tournées ----
+     Le serveur renvoie une ligne par produit ET par lieu. Sur
+     « Tous » on les refusionne, pour que l'écran de Patrice reste
+     exactement celui qu'il connaît ; sur une tournée, il ne voit
+     que ce qu'il doit charger dans le camion. */
+  const lieuxVus = Array.from(new Set(
+    [...produits, ...clients].map((x) => String(x.lieu || 'NOISY'))
+  )).sort();
+  const [lieuF, setLieuF] = useState('');
+
+  const produitsVue = (() => {
+    if (lieuF) return produits.filter((p) => String(p.lieu || 'NOISY') === lieuF);
+    const g = {};
+    produits.forEach((p) => {
+      const k = p.produit_id;
+      if (!g[k]) { g[k] = { ...p, quantite: 0, cout: 0 }; }
+      g[k].quantite = Number(g[k].quantite) + Number(p.quantite || 0);
+      g[k].cout = Number(g[k].cout) + Number(p.cout || 0);
+      g[k].prix_patrice = Math.max(Number(g[k].prix_patrice) || 0, Number(p.prix_patrice) || 0);
+    });
+    return Object.values(g).sort((a, b) => String(a.produit_nom).localeCompare(String(b.produit_nom), 'fr'));
+  })();
+
+  const clientsVue = lieuF
+    ? clients.filter((l) => String(l.lieu || 'NOISY') === lieuF)
+    : clients;
+
+  const coutVue = lieuF
+    ? produitsVue.reduce((t, p) => t + (Number(p.cout) || 0), 0)
+    : (Number(journee && journee.cout_total) || 0);
+
   const parClient = (() => {
     const g = {};
-    clients.forEach((l) => {
-      if (!g[l.client]) g[l.client] = [];
-      g[l.client].push(l);
+    clientsVue.forEach((l) => {
+      /* Même prénom dans les deux tournées : on sépare, sinon
+         Patrice prépare un seul carton pour deux livraisons. */
+      const k = lieuF ? l.client : `${l.client} · ${String(l.lieu || 'NOISY')}`;
+      if (!g[k]) g[k] = [];
+      g[k].push(l);
     });
     return Object.entries(g);
   })();
@@ -7279,6 +7334,23 @@ function Fournisseur({ settings, showToast }) {
         </div>
       </div>
 
+      {lieuxVus.length > 1 && (
+        <div className="vp-section" style={{ paddingTop: 12, paddingBottom: 12 }}>
+          <div className="vp-sub" style={{ marginBottom: 8 }}>
+            Deux lieux de livraison aujourd'hui. Choisissez-en un pour
+            préparer une tournée à la fois.
+          </div>
+          <div className="vp-lieu-tabs" style={{ marginTop: 0 }}>
+            <button className={`vp-tab ${lieuF === '' ? 'on' : ''}`}
+              onClick={() => { setLieuF(''); setEdit(null); }}>Tout</button>
+            {lieuxVus.map((x) => (
+              <button key={x} className={`vp-tab ${lieuF === x ? 'on' : ''}`}
+                onClick={() => { setLieuF(x); setEdit(null); }}>{x}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="vp-seg">
         <button className={onglet === 'produits' ? 'on' : ''} onClick={() => setOnglet('produits')}>
           Par produit
@@ -7289,19 +7361,21 @@ function Fournisseur({ settings, showToast }) {
       </div>
 
       {onglet === 'produits' ? (
-        produits.length === 0 ? (
+        produitsVue.length === 0 ? (
           <div className="vp-empty">Aucune commande pour l'instant.</div>
         ) : (
           <div className="vp-section">
-            <div className="vp-h2" style={{ fontSize: 16 }}>{produits.length} produit(s) à préparer</div>
+            <div className="vp-h2" style={{ fontSize: 16 }}>
+              {produitsVue.length} produit(s) à préparer{lieuF ? ` — ${lieuF}` : ''}
+            </div>
             <div className="vp-sub">
               <b>Prix</b> pour corriger un tarif. <b>Rupture</b> si vous ne pourrez pas
               fournir : le produit sort de la vente, il est retiré des commandes du
               jour, et les clients voient « non fourni ». <b>Dispo</b> annule tout.
             </div>
             <div className="vp-liste" style={{ marginTop: 12 }}>
-              {produits.map((p) => (
-                <div key={p.produit_id}>
+              {produitsVue.map((p) => (
+                <div key={`${p.produit_id}|${p.lieu || ''}`}>
                   <div className="vp-liste-l" style={{ alignItems: 'flex-start', opacity: p.rupture ? 0.6 : 1 }}>
                     <span style={{ minWidth: 0 }}>
                       <b style={p.rupture ? { textDecoration: 'line-through' } : undefined}>{p.produit_nom}</b>
@@ -7351,8 +7425,8 @@ function Fournisseur({ settings, showToast }) {
                 </div>
               ))}
               <div className="vp-liste-l tot">
-                <span>Total à facturer</span>
-                <b>{eur(Number(journee.cout_total) || 0)}</b>
+                <span>Total à facturer{lieuF ? ` — ${lieuF}` : ''}</span>
+                <b>{eur(coutVue)}</b>
               </div>
             </div>
           </div>
@@ -7417,6 +7491,19 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
     return horodatage(j, settings.heure_fermeture || '19:30') - Date.now();
   })();
   const derniereHeure = resteAvantFin !== null && resteAvantFin > 0 && resteAvantFin <= 3600000;
+
+  /* Déplacer une commande d'une tournée à l'autre. Une commande
+     finalisée ne bouge plus : elle est déjà pesée et facturée. */
+  const lieux = lieuxDe(settings);
+  const changerLieu = async (c, nouveau) => {
+    if (c.statut === 'finalisee') { showToast('Commande finalisée — lieu figé'); return; }
+    const { error } = await supabase.from('viande_commandes')
+      .update({ lieu: nouveau }).eq('id', c.id);
+    if (error) { showToast(messageErreur(error)); return; }
+    showToast(`${c.nom_client} → ${nouveau}`);
+    vibrer(8);
+    reload();
+  };
 
   /* Un panier est stocké en identifiants ; on le relit avec le
      catalogue pour l'afficher en français. */
@@ -8079,6 +8166,19 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
             </div>
             {alias[String(c.user_id)] && <div className="vp-alias">🏷️ {alias[String(c.user_id)]}</div>}
             {c.telephone && <div className="vp-sub">{c.telephone}</div>}
+
+            <div className="vp-lieu-r">
+              <span className="vp-lieu-e">Livraison</span>
+              <select className="vp-lieu-s" value={lieuDe(c, settings)}
+                disabled={c.statut === 'finalisee'}
+                aria-label={`Lieu de livraison de ${c.nom_client}`}
+                onChange={(e) => changerLieu(c, e.target.value)}>
+                {lieux.map((x) => <option key={x} value={x}>{x}</option>)}
+                {!lieux.includes(lieuDe(c, settings)) && (
+                  <option value={lieuDe(c, settings)}>{lieuDe(c, settings)}</option>
+                )}
+              </select>
+            </div>
             {(c.lignes || []).map((l) => {
               const m = MODES[l.mode_vente];
               const q = l.mode_vente === 'kg' ? `${num(l.quantite)} kg` : `${num(l.quantite)} pc`;
@@ -9564,7 +9664,32 @@ function AdminProduits({ produits, settings, commandees, reload, showToast, pinA
 }
 
 /* ---------- Admin : Export Patrice ---------- */
+/* Le même sélecteur de tournée pour l'export et la pesée : une
+   feuille mélangée est une feuille inutilisable pour Patrice. */
+function ChoixLieu({ settings, valeur, onChange, commandes }) {
+  const lieux = lieuxDe(settings);
+  if (lieux.length < 2) return null;
+  const compte = (x) => (commandes || []).filter((c) => lieuDe(c, settings) === x).length;
+  return (
+    <div className="vp-lieu-tabs">
+      <button className={`vp-tab ${valeur === '' ? 'on' : ''}`} onClick={() => onChange('')}>
+        Tous ({(commandes || []).length})
+      </button>
+      {lieux.map((x) => (
+        <button key={x} className={`vp-tab ${valeur === x ? 'on' : ''}`}
+          onClick={() => onChange(x)}>
+          {x} ({compte(x)})
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AdminExport({ commandes: toutes, produits, settings, showToast }) {
+  /* Le filtre de tournée s'applique AVANT tout le reste : les
+     totaux, le texte WhatsApp, le PDF et le CSV découlent tous de
+     « commandes », donc ils suivent sans qu'on y touche. */
+  const [lieu, setLieu] = useState('');
   const enRupture = new Set(produits.filter((p) => p.rupture).map((p) => String(p.id)));
 
   /* Une journée peut contenir des commandes déjà finalisées — celles
@@ -9582,6 +9707,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
   ));
   const totalDe = (c) => (c.total_final != null ? c.total_final : c.total_estime) || 0;
   const commandes = (toutes || [])
+    .filter((c) => lieu === '' || lieuDe(c, settings) === lieu)
     .filter((c) => !(sansFinalisees && c.statut === 'finalisee'))
     .filter((c) => !estExclu(c));
   const nbEcartees = (toutes || []).length - commandes.length;
@@ -9608,7 +9734,8 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
     mode === 'kg' ? `${num(qte)} kg` : `${num(qte)} pièce(s)`;
 
   const texte = () => {
-    let t = `🧺 Commande pour Patrice — ${fmtDateCourt(settings.date_vente)}\n\n`;
+    let t = `🧺 Commande pour Patrice — ${fmtDateCourt(settings.date_vente)}`
+      + `${lieu ? ` — ${lieu}` : ''}\n\n`;
     // les astérisques mettent la quantité en gras dans WhatsApp
     lignes.filter((x) => !x.rupture).forEach((x) => { t += `• ${sansPoids(x.nom)} : *${uniteTxt(x.mode, x.qte)}*\n`; });
     const r = lignes.filter((x) => x.rupture);
@@ -9628,7 +9755,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
     });
     const blob = new Blob(['\ufeff' + c], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `commande-patrice-${settings.date_vente}.csv`; a.click();
+    a.download = `commande-patrice-${settings.date_vente}${lieu ? `-${lieu.toLowerCase()}` : ''}.csv`; a.click();
   };
 
   // Feuille de préparation : une section par client, dans l'ordre d'arrivée.
@@ -9667,7 +9794,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
       <div class="tete">
         <div class="barre"></div>
         <div>
-          <h1>Feuille de pesée</h1>
+          <h1>Feuille de pesée${lieu ? ` — ${esc(lieu)}` : ''}</h1>
           <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
             · ${commandes.length} client(s) · à remplir par Patrice${mentionEcart}</div>
         </div>
@@ -9676,7 +9803,8 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
       <div class="pied">
         Colonne « Poids réel » à compléter à la pesée. Les lignes à la pièce n'ont pas de poids à saisir.
       </div>`;
-    if (!imprimerDocument(`Feuille de pesee ${settings.date_vente}`, corps)) {
+    if (!imprimerDocument(
+      `Feuille de pesee ${settings.date_vente}${lieu ? ` ${lieu}` : ''}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
   };
@@ -9692,7 +9820,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
       <div class="tete">
         <div class="barre"></div>
         <div>
-          <h1>Commande groupée</h1>
+          <h1>Commande groupée${lieu ? ` — ${esc(lieu)}` : ''}</h1>
           <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
             · quantités cumulées de ${commandes.length} commande(s)${mentionEcart}</div>
         </div>
@@ -9704,7 +9832,8 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
       </table>
       <div class="grand"><span>Coût total estimé</span><span>${esc(eur(coutTotal))}</span></div>
       <div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
-    if (!imprimerDocument(`Commande Patrice ${settings.date_vente}`, corps)) {
+    if (!imprimerDocument(
+      `Commande Patrice ${settings.date_vente}${lieu ? ` ${lieu}` : ''}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
   };
@@ -9752,6 +9881,15 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
               {choixOuvert ? 'Masquer' : 'Choisir'}
             </button>
           </div>
+
+          <ChoixLieu settings={settings} valeur={lieu} onChange={setLieu}
+            commandes={toutes} />
+          {lieu !== '' && (
+            <div className="vp-rupt-note" style={{ marginTop: 10 }}>
+              Feuille <b>{lieu}</b> seulement. Pense à imprimer l'autre tournée
+              avant de passer la commande à Patrice.
+            </div>
+          )}
 
           {nbFinalisees > 0 && (
             <div className="vp-srow" style={{ marginTop: 12, gap: 12 }}>
@@ -9871,8 +10009,15 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
 }
 
 /* ---------- Admin : Pesées & notes (recalcul du lendemain) ---------- */
-function AdminPesees({ commandes, produits, settings, reload, showToast }) {
+function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToast }) {
   const [vue, setVue] = useState('client');
+
+  /* Deux tournées = deux feuilles. Le filtre est posé ici, en amont :
+     les totaux, les notes, le récap WhatsApp et les impressions
+     découlent tous de « commandes », donc ils suivent d'eux-mêmes. */
+  const [lieu, setLieu] = useState('');
+  const commandes = (toutesCmd || [])
+    .filter((c) => lieu === '' || lieuDe(c, settings) === lieu);
 
   /* ---- envoi des notes sur WhatsApp ----
      Les noms WhatsApp servent à écrire « @Jeannot » plutôt que « Jean
@@ -10272,7 +10417,8 @@ function AdminPesees({ commandes, produits, settings, reload, showToast }) {
     return t;
   };
   const recapGlobal = () => {
-    let t = `🥩 Récap commandes — ${fmtDateCourt(settings.date_vente)}\n\n`;
+    let t = `🥩 Récap commandes — ${fmtDateCourt(settings.date_vente)}`
+      + `${lieu ? ` — ${lieu}` : ''}\n\n`;
     retenues.forEach((c) => { t += `${c.nom_client} : ${eur(totalCmd(c))}\n`; });
     t += `\nTotal groupe : ${eur(totalRetenu)}`;
     return t;
@@ -10374,12 +10520,13 @@ function AdminPesees({ commandes, produits, settings, reload, showToast }) {
   const imprimerToutesNotes = () => {
     const corps = `
       <div class="tete mince"><div class="barre"></div><div>
-        <h1>Notes des clients</h1>
+        <h1>Notes des clients${lieu ? ` — ${esc(lieu)}` : ''}</h1>
         <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
           · ${commandes.length} note(s) · à distribuer</div>
       </div></div>
       ${commandes.map(blocNote).join('')}`;
-    if (!imprimerDocument(`Notes ${settings.date_vente}`, corps)) {
+    if (!imprimerDocument(
+      `Notes ${settings.date_vente}${lieu ? ` ${lieu}` : ''}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
   };
@@ -10394,7 +10541,7 @@ function AdminPesees({ commandes, produits, settings, reload, showToast }) {
       </tr>`).join('');
     const corps = `
       <div class="tete"><div class="barre"></div><div>
-        <h1>Liste d'encaissement</h1>
+        <h1>Liste d'encaissement${lieu ? ` — ${esc(lieu)}` : ''}</h1>
         <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
           · ${commandes.length} client(s)</div>
       </div></div>
@@ -10571,6 +10718,15 @@ function AdminPesees({ commandes, produits, settings, reload, showToast }) {
           <button className={`vp-tab ${vue === 'client' ? 'on' : ''}`} onClick={() => setVue('client')}>Par client</button>
           <button className={`vp-tab ${vue === 'produit' ? 'on' : ''}`} onClick={() => setVue('produit')}>Par produit</button>
         </div>
+        <ChoixLieu settings={settings} valeur={lieu} onChange={setLieu}
+          commandes={toutesCmd} />
+        {lieu !== '' && (
+          <div className="vp-rupt-note" style={{ marginTop: 10 }}>
+            Tu ne vois que la tournée <b>{lieu}</b>. Les totaux, le récap et
+            « tout finaliser » ne portent que sur elle — l'autre tournée
+            t'attend, elle n'est pas oubliée.
+          </div>
+        )}
       </div>
 
       {commandes.length === 0 ? (
@@ -11944,6 +12100,7 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
     phare_accroche: settings.phare_accroche || '',
     heure_fermeture: settings.heure_fermeture,
     heure_bascule: settings.heure_bascule || '00:00',
+    lieux: lieuxDe(settings).join(', '),
     vente_active: settings.vente_active,
     message_accueil: settings.message_accueil || '',
     style_boutique: settings.style_boutique || '',
@@ -12210,6 +12367,13 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
       date_vente: jourVenteCourant(f.heure_bascule),
       heure_ouverture: f.heure_ouverture, heure_fermeture: f.heure_fermeture,
       heure_dimanche: f.heure_dimanche, heure_bascule: f.heure_bascule,
+      /* Au moins un lieu, toujours : une liste vide ferait disparaître
+         le menu déroulant des commandes. */
+      lieux: (() => {
+        const l = String(f.lieux || '').split(',')
+          .map((x) => x.trim()).filter((x) => x !== '');
+        return l.length ? l : LIEUX_DEFAUT;
+      })(),
       vente_active: f.vente_active, message_accueil: f.message_accueil.trim() || null,
       marge_defaut: nombre(f.marge_defaut) || 0,
       whatsapp_url: f.whatsapp_url.trim() || null,
@@ -12555,6 +12719,19 @@ function AdminReglages({ settings, commandes, produits, estSemaine, reload, show
           Vendredi et samedi fermés, ainsi que les jours fériés et la veille d'un jour férié
           (le retrait serait impossible). L'heure d'ouverture ci-dessus s'applique du lundi au
           jeudi ; le dimanche, c'est toujours 12h.
+        </div>
+
+        <div className="vp-field">
+          <label className="vp-label">Lieux de livraison</label>
+          <input className="vp-input" value={f.lieux}
+            placeholder="NOISY, FACULTÉ"
+            onChange={(e) => setF({ ...f, lieux: e.target.value })} />
+          <div className="vp-sub" style={{ marginTop: 6 }}>
+            Séparés par des virgules. <b>Le premier est le lieu par défaut</b> :
+            toute commande nouvelle y est rangée. Si tu renommes un lieu, les
+            commandes déjà rangées dessus gardent l'ancien nom — déplace-les
+            depuis l'onglet Commandes avant de renommer.
+          </div>
         </div>
 
         <div className="vp-field">
