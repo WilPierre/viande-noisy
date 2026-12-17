@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-16b · lieux + commandes numerotees';
+const VERSION = '2026-12-16c · impression separee par tournee';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -829,6 +829,12 @@ function imprimerDocument(titre, corpsHTML) {
     .tete.mince .meta{font-size:11px}
     .bilan{display:flex;gap:10px;margin-bottom:20px}
     .bilan.final{margin:16px 0 0;page-break-inside:avoid;break-inside:avoid}
+
+    /* Une tournée par jeu de pages : une feuille où NOISY se termine
+       au milieu de la page et FACULTÉ commence en dessous est
+       inutilisable sur le terrain. */
+    .tournee.suite{page-break-before:always;break-before:page}
+    .grand.total2{margin-top:14px;page-break-inside:avoid;break-inside:avoid}
     .bilan-c{flex:1;padding:11px 13px;border:1px solid #E6DED4;border-radius:8px;background:#FBF7F2}
     .bilan-c.vert{background:#EAF3EC;border-color:#CFE3D5}
     .bilan-l{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.07em;
@@ -9750,20 +9756,45 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
     ? ` · ${nbEcartees} commande(s) écartée(s)`
     : '';
 
-  // agrégation par produit + variante
-  const agg = {};
-  commandes.forEach((c) => (c.lignes || []).forEach((l) => {
-    const k = nomLigne(l);
-    if (!agg[k]) agg[k] = {
-      nom: k, emoji: l.emoji, mode: l.mode_vente, qte: 0, cout: 0,
-      rupture: enRupture.has(String(l.produit_id)),
+  // agrégation par produit + variante, pour n'importe quel sous-ensemble
+  const agregerDe = (cmds) => {
+    const agg = {};
+    (cmds || []).forEach((c) => (c.lignes || []).forEach((l) => {
+      const k = nomLigne(l);
+      if (!agg[k]) agg[k] = {
+        nom: k, emoji: l.emoji, mode: l.mode_vente, qte: 0, cout: 0,
+        rupture: enRupture.has(String(l.produit_id)),
+      };
+      agg[k].qte += Number(l.quantite || 0);
+      agg[k].cout += sousTotal(l.mode_vente, l.quantite, l.prix_patrice, l.poids_moyen);
+    }));
+    const lg = Object.values(agg);
+    return {
+      lignes: lg,
+      coutTotal: lg.reduce((t, x) => t + (x.rupture ? 0 : x.cout), 0),
+      nbRupture: lg.filter((x) => x.rupture).length,
     };
-    agg[k].qte += Number(l.quantite || 0);
-    agg[k].cout += sousTotal(l.mode_vente, l.quantite, l.prix_patrice, l.poids_moyen);
-  }));
-  const lignes = Object.values(agg);
-  const coutTotal = lignes.reduce((s, x) => s + (x.rupture ? 0 : x.cout), 0);
-  const nbRupture = lignes.filter((x) => x.rupture).length;
+  };
+  const { lignes, coutTotal, nbRupture } = agregerDe(commandes);
+
+  /* ---- imprimer les deux tournées d'un coup ----
+     Sur « Tous », une impression produit une section par lieu, et
+     chaque section commence sur une page neuve. Patrice ne doit
+     jamais recevoir une feuille où NOISY se termine au milieu de
+     la page et FACULTÉ commence juste en dessous. */
+  const tournees = (() => {
+    if (lieu !== '') return [{ nom: lieu, cmds: commandes }];
+    const vus = [];
+    commandes.forEach((c) => {
+      const l = lieuDe(c, settings);
+      if (!vus.includes(l)) vus.push(l);
+    });
+    if (vus.length < 2) return [{ nom: '', cmds: commandes }];
+    return vus.map((x) => ({
+      nom: x, cmds: commandes.filter((c) => lieuDe(c, settings) === x),
+    }));
+  })();
+  const plusieursTournees = tournees.length > 1;
 
   const uniteTxt = (mode, qte) =>
     mode === 'kg' ? `${num(qte)} kg` : `${num(qte)} pièce(s)`;
@@ -9796,7 +9827,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
   // Feuille de préparation : une section par client, dans l'ordre d'arrivée.
   // C'est ce qu'on a en main au moment de répartir les commandes.
   const imprimerParClient = () => {
-    const blocs = commandes.map((c) => {
+    const blocsDe = (cmds) => cmds.map((c) => {
       const rows = (c.lignes || []).map((l) => {
         const rupt = enRupture.has(String(l.produit_id));
         const q = l.mode_vente === 'kg' ? `${num(l.quantite)} kg` : `${num(l.quantite)} pc`;
@@ -9825,16 +9856,18 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
         </table>
       </div>`;
     }).join('');
-    const corps = `
-      <div class="tete">
-        <div class="barre"></div>
-        <div>
-          <h1>Feuille de pesée${lieu ? ` — ${esc(lieu)}` : ''}</h1>
-          <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
-            · ${commandes.length} client(s) · à remplir par Patrice${mentionEcart}</div>
+    const corps = tournees.map((t, i) => `
+      <div class="tournee${i > 0 ? ' suite' : ''}">
+        <div class="tete">
+          <div class="barre"></div>
+          <div>
+            <h1>Feuille de pesée${t.nom ? ` — ${esc(t.nom)}` : ''}</h1>
+            <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
+              · ${t.cmds.length} client(s) · à remplir par Patrice${mentionEcart}</div>
+          </div>
         </div>
-      </div>
-      ${blocs}
+        ${blocsDe(t.cmds)}
+      </div>`).join('') + `
       <div class="pied">
         Colonne « Poids réel » à compléter à la pesée. Les lignes à la pièce n'ont pas de poids à saisir.
       </div>`;
@@ -9845,28 +9878,41 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
   };
 
   const imprimer = () => {
-    const rows = lignes.map((x) => `
-      <tr class="${x.rupture ? 'rupture' : ''}">
-        <td><span class="nom">${esc(sansPoids(x.nom))}</span>${x.rupture ? ' — EN RUPTURE' : ''}</td>
-        <td class="n qtec">${esc(uniteTxt(x.mode, x.qte))}</td>
-        <td class="n">${x.rupture ? '—' : esc(eur(x.cout))}</td>
-      </tr>`).join('');
-    const corps = `
-      <div class="tete">
-        <div class="barre"></div>
-        <div>
-          <h1>Commande groupée${lieu ? ` — ${esc(lieu)}` : ''}</h1>
-          <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
-            · quantités cumulées de ${commandes.length} commande(s)${mentionEcart}</div>
-        </div>
-      </div>
-      <table>
-        <thead><tr><th>Produit</th><th style="text-align:right">Quantité</th>
-          <th style="text-align:right">Coût estimé</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="grand"><span>Coût total estimé</span><span>${esc(eur(coutTotal))}</span></div>
-      <div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
+    const section = (t, i) => {
+      const a = agregerDe(t.cmds);
+      const rows = a.lignes.map((x) => `
+        <tr class="${x.rupture ? 'rupture' : ''}">
+          <td><span class="nom">${esc(sansPoids(x.nom))}</span>${x.rupture ? ' — EN RUPTURE' : ''}</td>
+          <td class="n qtec">${esc(uniteTxt(x.mode, x.qte))}</td>
+          <td class="n">${x.rupture ? '—' : esc(eur(x.cout))}</td>
+        </tr>`).join('');
+      return `
+        <div class="tournee${i > 0 ? ' suite' : ''}">
+          <div class="tete">
+            <div class="barre"></div>
+            <div>
+              <h1>Commande groupée${t.nom ? ` — ${esc(t.nom)}` : ''}</h1>
+              <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
+                · quantités cumulées de ${t.cmds.length} commande(s)${mentionEcart}</div>
+            </div>
+          </div>
+          <table>
+            <thead><tr><th>Produit</th><th style="text-align:right">Quantité</th>
+              <th style="text-align:right">Coût estimé</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <div class="grand">
+            <span>Coût total estimé${t.nom ? ` — ${esc(t.nom)}` : ''}</span>
+            <span>${esc(eur(a.coutTotal))}</span>
+          </div>
+        </div>`;
+    };
+    const corps = tournees.map(section).join('')
+      + (plusieursTournees
+        ? `<div class="grand total2"><span>Coût total des ${tournees.length} tournées</span>
+             <span>${esc(eur(coutTotal))}</span></div>`
+        : '')
+      + `<div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
     if (!imprimerDocument(
       `Commande Patrice ${settings.date_vente}${lieu ? ` ${lieu}` : ''}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
@@ -10053,6 +10099,22 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   const [lieu, setLieu] = useState('');
   const commandes = (toutesCmd || [])
     .filter((c) => lieu === '' || lieuDe(c, settings) === lieu);
+
+  /* Imprimer « Tous » = une tournée après l'autre, chacune sur ses
+     propres pages. Voir la règle .tournee.suite dans le style
+     d'impression. */
+  const tournees = (() => {
+    if (lieu !== '') return [{ nom: lieu, cmds: commandes }];
+    const vus = [];
+    commandes.forEach((c) => {
+      const l = lieuDe(c, settings);
+      if (!vus.includes(l)) vus.push(l);
+    });
+    if (vus.length < 2) return [{ nom: '', cmds: commandes }];
+    return vus.map((x) => ({
+      nom: x, cmds: commandes.filter((c) => lieuDe(c, settings) === x),
+    }));
+  })();
 
   /* ---- envoi des notes sur WhatsApp ----
      Les noms WhatsApp servent à écrire « @Jeannot » plutôt que « Jean
@@ -10553,13 +10615,15 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   };
 
   const imprimerToutesNotes = () => {
-    const corps = `
-      <div class="tete mince"><div class="barre"></div><div>
-        <h1>Notes des clients${lieu ? ` — ${esc(lieu)}` : ''}</h1>
-        <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
-          · ${commandes.length} note(s) · à distribuer</div>
-      </div></div>
-      ${commandes.map(blocNote).join('')}`;
+    const corps = tournees.map((t, i) => `
+      <div class="tournee${i > 0 ? ' suite' : ''}">
+        <div class="tete mince"><div class="barre"></div><div>
+          <h1>Notes des clients${t.nom ? ` — ${esc(t.nom)}` : ''}</h1>
+          <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
+            · ${t.cmds.length} note(s) · à distribuer</div>
+        </div></div>
+        ${t.cmds.map(blocNote).join('')}
+      </div>`).join('');
     if (!imprimerDocument(
       `Notes ${settings.date_vente}${lieu ? ` ${lieu}` : ''}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
@@ -10567,33 +10631,45 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   };
 
   const imprimerListe = () => {
-    const rows = commandes.map((c) => `
-      <tr>
-        <td class="prod">${esc(nomAffiche(c, toutesCmd))}</td>
-        <td class="qte gris">${esc(c.telephone || '')}</td>
-        <td class="n tot">${esc(eur(totalCmd(c)))}</td>
-        <td class="c"><span class="saisie"></span></td>
-      </tr>`).join('');
-    const corps = `
-      <div class="tete"><div class="barre"></div><div>
-        <h1>Liste d'encaissement${lieu ? ` — ${esc(lieu)}` : ''}</h1>
-        <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
-          · ${commandes.length} client(s)</div>
-      </div></div>
-      <table class="liste">
-        <colgroup><col class="l-nom"><col class="l-tel"><col class="l-tot"><col class="l-paye"></colgroup>
-        <thead><tr><th>Client</th><th>Téléphone</th><th class="n">À encaisser</th><th class="c">Réglé</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <div class="grand"><span>Total groupe</span><span>${esc(eur(totalGroupe))}</span></div>
-      <div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
+    const corps = tournees.map((t, i) => {
+      const rows = t.cmds.map((c) => `
+        <tr>
+          <td class="prod">${esc(nomAffiche(c, toutesCmd))}</td>
+          <td class="qte gris">${esc(c.telephone || '')}</td>
+          <td class="n tot">${esc(eur(totalCmd(c)))}</td>
+          <td class="c"><span class="saisie"></span></td>
+        </tr>`).join('');
+      const sous = t.cmds.reduce((n, c) => n + totalCmd(c), 0);
+      return `
+      <div class="tournee${i > 0 ? ' suite' : ''}">
+        <div class="tete"><div class="barre"></div><div>
+          <h1>Liste d'encaissement${t.nom ? ` — ${esc(t.nom)}` : ''}</h1>
+          <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
+            · ${t.cmds.length} client(s)</div>
+        </div></div>
+        <table class="liste">
+          <colgroup><col class="l-nom"><col class="l-tel"><col class="l-tot"><col class="l-paye"></colgroup>
+          <thead><tr><th>Client</th><th>Téléphone</th><th class="n">À encaisser</th><th class="c">Réglé</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="grand">
+          <span>Total${t.nom ? ` — ${esc(t.nom)}` : ' groupe'}</span>
+          <span>${esc(eur(sous))}</span>
+        </div>
+      </div>`;
+    }).join('')
+      + (tournees.length > 1
+        ? `<div class="grand total2"><span>Total des ${tournees.length} tournées</span>
+             <span>${esc(eur(totalGroupe))}</span></div>`
+        : '')
+      + `<div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
     if (!imprimerDocument(`Liste ${settings.date_vente}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
   };
 
   const imprimer = () => {
-    const blocs = retenues.map((c) => {
+    const blocsDe = (cmds) => cmds.map((c) => {
       const rows = (c.lignes || []).map((l) => {
         const rupt = estRupture(l);
         /* Ce document sert à vérifier la facture de Patrice : le
@@ -10634,21 +10710,40 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
         ${c.note ? `<div class="note">« ${esc(c.note)} »</div>` : ''}
       </div>`;
     }).join('');
-    const corps = `
-      <div class="tete mince"><div class="barre"></div><div>
-        <h1>Totaux à encaisser</h1>
-        <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
-          · ${retenues.length} client(s)${exclus.length
-            ? ` · ${exclus.length} note(s) écartée(s) du récap`
-            : ''}</div>
-      </div></div>
-      ${blocs}
-      <div class="bilan final">
-        <div class="bilan-c"><span class="bilan-l">Total à payer à Patrice</span><span class="bilan-v">${esc(eur(totalPatriceRetenu))}</span></div>
-        <div class="bilan-c"><span class="bilan-l">Total à encaisser</span><span class="bilan-v">${esc(eur(totalRetenu))}</span></div>
-        <div class="bilan-c vert"><span class="bilan-l">Marge</span><span class="bilan-v">${esc(eur(totalRetenu - totalPatriceRetenu))}</span></div>
-      </div>
-      <div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
+
+    /* Un bilan par tournée — c'est ce qui te sert à régler Patrice
+       livraison par livraison — puis le bilan de la journée. */
+    const bilan = (titre, cmds, final) => {
+      const pat = cmds.reduce((n, c) => n + totalPatriceCmd(c), 0);
+      const moi = cmds.reduce((n, c) => n + totalCmd(c), 0);
+      return `
+        <div class="bilan${final ? ' final' : ''}">
+          ${titre ? `<div class="bilan-c"><span class="bilan-l">${esc(titre)}</span><span class="bilan-v"></span></div>` : ''}
+          <div class="bilan-c"><span class="bilan-l">Total à payer à Patrice</span><span class="bilan-v">${esc(eur(pat))}</span></div>
+          <div class="bilan-c"><span class="bilan-l">Total à encaisser</span><span class="bilan-v">${esc(eur(moi))}</span></div>
+          <div class="bilan-c vert"><span class="bilan-l">Marge</span><span class="bilan-v">${esc(eur(moi - pat))}</span></div>
+        </div>`;
+    };
+
+    const sections = tournees.map((t, i) => {
+      const cmds = t.cmds.filter((c) => !estExclu(c));
+      return `
+      <div class="tournee${i > 0 ? ' suite' : ''}">
+        <div class="tete mince"><div class="barre"></div><div>
+          <h1>Totaux à encaisser${t.nom ? ` — ${esc(t.nom)}` : ''}</h1>
+          <div class="meta"><b>${esc(settings.titre)}</b> — ${esc(fmtDateCourt(settings.date_vente))}
+            · ${cmds.length} client(s)${exclus.length
+              ? ` · ${exclus.length} note(s) écartée(s) du récap`
+              : ''}</div>
+        </div></div>
+        ${blocsDe(cmds)}
+        ${bilan(t.nom ? `Bilan ${t.nom}` : '', cmds, tournees.length === 1)}
+      </div>`;
+    }).join('');
+
+    const corps = sections
+      + (tournees.length > 1 ? bilan('Bilan de la journée', retenues, true) : '')
+      + `<div class="pied">Viande Noisy — document généré le ${esc(new Date().toLocaleDateString('fr-FR'))}</div>`;
     if (!imprimerDocument(`Totaux ${settings.date_vente}`, corps)) {
       showToast('Autorise les fenêtres pop-up pour imprimer');
     }
