@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-16c · impression separee par tournee';
+const VERSION = '2026-12-18b · notifications push';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -594,6 +594,9 @@ const poidsLisible = (o) => {
    Le contenu est rangé sous la date de vente : il expire de lui-même
    au démarrage de la vente suivante. */
 const CLE_PANIER = 'viande-noisy:panier-v1';
+/* « Ne plus afficher » : le refus du bandeau vit sur l'appareil, pas
+   en base. C'est un réglage d'affichage, pas une donnée du voisin. */
+const CLE_BANDEAU_PUSH = 'viande-noisy:bandeau-push-v1';
 function lirePanierStocke(dateVente) {
   try {
     const b = JSON.parse(window.localStorage.getItem(CLE_PANIER) || 'null');
@@ -1264,7 +1267,8 @@ const CSS = `
   --paper:#FBF7F2; --card:#FFFFFF; --ink:#241E1B; --muted:#8A7E76;
   --line:#EBE2D7; --wine:#8A2E2E; --wine-d:#6E2222; --amber:#E0A23C;
   --green:#3F8A52; --green-s:#EAF3EC; --red-s:#FBEDED;
-  --radius:16px; --shadow:0 1px 2px rgba(36,30,27,.06),0 6px 18px rgba(36,30,27,.06);
+  /* une seule échelle de rayons : 4 valeurs au lieu de 14 */
+  --r-xs:6px; --r-sm:10px; --r-md:14px; --radius:16px; --r-xl:24px; --shadow:0 1px 2px rgba(36,30,27,.06),0 6px 18px rgba(36,30,27,.06);
   --blanc:#FFFFFF; --voile:rgba(251,247,242,.92);
 }
 /* Mode sombre : on ne repeint pas la charte, on retourne ses valeurs.
@@ -1298,7 +1302,7 @@ body{margin:0;background:var(--paper);color:var(--ink);transition:background .2s
    de quoi faire défiler le dernier produit au-dessus d'elle */
 .vp-app.vp-avec-wa{padding-bottom:150px}
 .vp-app.vp-avec-panier.vp-avec-wa{padding-bottom:172px}
-.vp-admin-icon{position:absolute;top:56px;right:14px;width:38px;height:38px;border-radius:11px;
+.vp-admin-icon{position:absolute;top:56px;right:14px;width:38px;height:38px;border-radius:var(--r-sm);
   background:#fff;border:1px solid var(--line);color:var(--muted);display:grid;place-items:center;
   box-shadow:var(--shadow);z-index:10}
 .vp-admin-icon:active{transform:scale(.94);color:var(--wine)}
@@ -1334,7 +1338,7 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .vp-closed{background:var(--red-s);color:var(--wine)}
 .vp-dot{width:8px;height:8px;border-radius:50%;background:currentColor}
 .vp-note{margin-top:14px;background:#FFF8EC;border:1px solid #F1DFBC;color:#7A5A20;
-  padding:11px 14px;border-radius:12px;font-size:13.5px;line-height:1.5;text-align:center;width:100%}
+  padding:11px 14px;border-radius:var(--r-md);font-size:13.5px;line-height:1.5;text-align:center;width:100%}
 
 /* catégorie + produit */
 .vp-cat{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:800;
@@ -1344,10 +1348,10 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .vp-prod{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
   padding:14px;display:flex;gap:13px;align-items:center;margin-bottom:10px;box-shadow:var(--shadow)}
 .vp-emoji{font-size:36px;line-height:1;width:72px;height:72px;display:grid;place-items:center;
-  background:var(--paper);border-radius:14px;flex:0 0 auto}
+  background:var(--paper);border-radius:var(--r-md);flex:0 0 auto}
 .vp-photo-wrap{position:relative;flex:0 0 auto;padding:0;background:none;border:none;
-  border-radius:14px;line-height:0;cursor:zoom-in}
-.vp-photo{width:72px;height:72px;border-radius:14px;object-fit:cover;display:block;border:1px solid var(--line)}
+  border-radius:var(--r-md);line-height:0;cursor:zoom-in}
+.vp-photo{width:72px;height:72px;border-radius:var(--r-md);object-fit:cover;display:block;border:1px solid var(--line)}
 .vp-photo-loupe{position:absolute;right:-4px;bottom:-4px;width:21px;height:21px;border-radius:50%;
   background:var(--wine);color:#fff;display:grid;place-items:center;
   border:2px solid var(--card);box-shadow:0 1px 4px rgba(36,30,27,.28)}
@@ -1361,7 +1365,7 @@ input,select,textarea{font-family:inherit;font-size:16px}
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
   padding:22px;cursor:zoom-out;animation:vpfade .16s ease}
 .vp-visionneuse img{max-width:min(94vw,720px);max-height:78vh;width:auto;height:auto;
-  border-radius:14px;object-fit:contain;box-shadow:0 18px 50px rgba(0,0,0,.5);cursor:default}
+  border-radius:var(--r-md);object-fit:contain;box-shadow:0 18px 50px rgba(0,0,0,.5);cursor:default}
 .vp-visionneuse-nom{color:#fff;font-size:15px;font-weight:700;text-align:center;
   max-width:90vw;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .vp-visionneuse-x{position:absolute;top:16px;right:16px;width:42px;height:42px;border-radius:50%;
@@ -1374,7 +1378,7 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .vp-cmddbl{position:fixed;inset:0;z-index:70;background:rgba(36,30,27,.55);
   display:flex;align-items:center;justify-content:center;padding:18px;
   animation:vpfade .16s ease;overflow-y:auto}
-.vp-cmddbl-boite{background:var(--card);border-radius:18px;max-width:430px;width:100%;
+.vp-cmddbl-boite{background:var(--card);border-radius:var(--radius);max-width:430px;width:100%;
   padding:22px;box-shadow:0 22px 60px rgba(36,30,27,.4);border:1px solid var(--line);
   max-height:calc(100vh - 36px);overflow-y:auto}
 .vp-cmddbl-tete{display:flex;gap:12px;align-items:flex-start}
@@ -1382,7 +1386,7 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .vp-cmddbl-boite h3{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:19px;
   line-height:1.25;margin:0}
 .vp-cmddbl-txt{color:var(--muted);font-size:14px;line-height:1.6;margin-top:10px}
-.vp-cmddbl-cmd{margin-top:14px;padding:12px 14px;border-radius:12px;
+.vp-cmddbl-cmd{margin-top:14px;padding:12px 14px;border-radius:var(--r-md);
   background:var(--bg);border:1px solid var(--line);font-size:13.5px;line-height:1.65}
 .vp-cmddbl-cmd b{font-size:14px}
 .vp-cmddbl-cmd ul{margin:6px 0 0;padding-left:18px}
@@ -1393,17 +1397,17 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .vp-pinfo{flex:1;min-width:0}
 .vp-pname{font-weight:700;font-size:16px}
 .vp-pmeta{color:var(--muted);font-size:13px;margin-top:3px;display:flex;gap:8px;flex-wrap:wrap}
-.vp-tag{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:11.5px}
+.vp-tag{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-xs);padding:1px 7px;font-size:11.5px}
 .vp-price{font-weight:800;color:var(--wine);white-space:nowrap}
 
 /* stepper */
 .vp-step{display:flex;align-items:center;gap:0;flex:0 0 auto}
-.vp-step button:not(.vp-add){width:34px;height:34px;border-radius:9px;background:var(--paper);
+.vp-step button:not(.vp-add){width:34px;height:34px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);font-size:19px;font-weight:700;color:var(--wine);
   display:grid;place-items:center}
 .vp-step button:not(.vp-add):active{transform:scale(.94)}
 .vp-qty{min-width:46px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
-.vp-add{background:var(--wine);color:#fff;border-radius:10px;padding:9px 14px;font-weight:700;font-size:14px;white-space:nowrap}
+.vp-add{background:var(--wine);color:#fff;border-radius:var(--r-sm);padding:9px 14px;font-weight:700;font-size:14px;white-space:nowrap}
 .vp-add:active{background:var(--wine-d)}
 .vp-unavail{color:var(--muted);font-size:13px;font-style:italic}
 
@@ -1428,11 +1432,11 @@ input,select,textarea{font-family:inherit;font-size:16px}
 /* form */
 .vp-field{margin-top:12px}
 .vp-label{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:5px;display:block}
-.vp-input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:11px;background:var(--blanc);color:var(--ink)}
+.vp-input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--blanc);color:var(--ink)}
 .vp-input:focus{outline:none;border-color:var(--wine)}
 textarea.vp-input{resize:vertical;min-height:64px}
 .vp-cta{width:100%;background:var(--wine);color:#fff;font-weight:800;font-size:16px;
-  padding:15px;border-radius:13px;margin-top:18px}
+  padding:15px;border-radius:var(--r-md);margin-top:18px}
 .vp-cta:disabled{opacity:.45}
 .vp-cta:active:not(:disabled){background:var(--wine-d)}
 
@@ -1449,7 +1453,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 /* navigation catégorie — desktop : pills, mobile : select */
 .vp-cat-nav{position:sticky;top:44px;background:var(--paper);z-index:5;
   padding:2px 0 0;border-bottom:1px solid var(--line)}
-.vp-cat-select{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:12px;
+.vp-cat-select{width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:var(--r-md);
   background:var(--blanc);color:var(--ink);font-size:15px;font-weight:600;font-family:inherit;
   appearance:none;-webkit-appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238A7E76' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
@@ -1493,15 +1497,15 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-h2{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:19px;
   font-weight:700;letter-spacing:-.02em}
 .vp-sub{color:var(--muted);font-size:13px;margin-top:2px}
-.vp-btn{background:var(--wine);color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px}
+.vp-btn{background:var(--wine);color:#fff;border-radius:var(--r-sm);padding:10px 14px;font-weight:700;font-size:14px}
 .vp-btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
 .vp-btn.green{background:var(--green)}
 .vp-btn.sm{padding:7px 11px;font-size:13px}
 .vp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .vp-pill{display:inline-block;background:var(--paper);border:1px solid var(--line);
-  border-radius:7px;padding:2px 8px;font-size:12px;color:var(--muted)}
+  border-radius:var(--r-xs);padding:2px 8px;font-size:12px;color:var(--muted)}
 .vp-marge{font-size:13px;color:var(--green);font-weight:700}
-.vp-cmd{border:1px solid var(--line);border-radius:12px;padding:13px;margin-bottom:10px;background:var(--blanc)}
+.vp-cmd{border:1px solid var(--line);border-radius:var(--r-md);padding:13px;margin-bottom:10px;background:var(--blanc)}
 .vp-cmd-head{display:flex;justify-content:space-between;align-items:baseline}
 .vp-cmd-name{font-weight:800;font-size:15px}
 .vp-cmd-time{color:var(--muted);font-size:12px}
@@ -1512,17 +1516,71 @@ textarea.vp-input{resize:vertical;min-height:64px}
   background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .vp-toggle.on:after{left:23px}
 .vp-empty{text-align:center;color:var(--muted);padding:32px 12px;font-size:14px}
-.vp-pre{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:13px;
+
+/* ---- bandeau des notifications ----
+   Posé par-dessus, jamais dans le flux : il ne doit pas faire
+   sauter la page au moment où quelqu'un fait défiler. */
+.vp-bp{position:fixed;top:10px;left:10px;right:10px;z-index:60;display:flex;
+  align-items:center;gap:8px;padding:10px 12px;border-radius:var(--r-md);
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  animation:vpbp .36s cubic-bezier(.2,.9,.3,1)}
+@keyframes vpbp{from{transform:translateY(-120%);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.vp-bp{animation:none}}
+.vp-bp-c{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:0;
+  border:none;background:none;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.vp-bp-i{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  background:var(--paper);color:var(--wine)}
+.vp-bp-t{min-width:0}
+.vp-bp-t b{display:block;font-size:13.5px}
+.vp-bp-t small{display:block;color:var(--muted);font-size:11.5px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vp-bp-x{flex:0 0 auto;padding:5px 9px;border:none;border-radius:999px;cursor:pointer;
+  background:none;color:var(--muted);font:inherit;font-size:11.5px;text-decoration:underline}
+
+/* ---- feuille des notifications ---- */
+.vp-push-l{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
+  padding:11px 2px;border:none;border-bottom:1px solid var(--line);background:none;
+  cursor:pointer;color:inherit;font:inherit}
+.vp-push-l:last-of-type{border-bottom:none}
+.vp-push-t b{display:block;font-size:14px;margin-bottom:2px}
+.vp-push-t small{display:block;color:var(--muted);font-size:12px;line-height:1.45}
+.vp-coche{flex:0 0 auto;width:22px;height:22px;margin-top:1px;border-radius:7px;
+  border:2px solid var(--line);display:grid;place-items:center;color:#fff;
+  transition:background .14s,border-color .14s}
+.vp-coche.on{background:var(--green);border-color:var(--green)}
+.vp-reglage-l{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
+  cursor:pointer;color:inherit;font:inherit;margin-bottom:14px}
+.vp-pastille{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--line)}
+.vp-pastille.on{background:var(--green)}
+.vp-push-ios p{color:var(--muted);font-size:13.5px;line-height:1.55;margin:8px 0 14px}
+
+/* ---- écrans vides ---- */
+.vp-vide{text-align:center;padding:46px 20px 40px;max-width:360px;margin:0 auto}
+.vp-vide-img{color:var(--wine);opacity:.32;display:flex;justify-content:center;margin-bottom:16px}
+.vp-vide-t{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:19px;font-weight:700;
+  letter-spacing:-.015em;margin-bottom:6px}
+.vp-vide-s{color:var(--muted);font-size:14px;line-height:1.5}
+
+/* ---- squelettes de la boutique ----
+   Même gabarit que les cartes produit : l'œil voit la page se
+   remplir au lieu de la voir apparaître d'un coup. */
+.vp-skel-carte{display:flex;gap:12px;align-items:center;padding:12px;margin-bottom:10px;
+  border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.vp-skel-vig{width:62px;height:62px;border-radius:var(--r-md);flex:0 0 auto}
+.vp-skel-txt{flex:1;min-width:0}
+.vp-skel-l1{height:13px;width:62%;margin-bottom:9px;border-radius:var(--r-xs)}
+.vp-skel-l2{height:11px;width:38%;border-radius:var(--r-xs)}
+.vp-pre{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-sm);padding:13px;
   font-size:13px;white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;line-height:1.55;max-height:340px;overflow:auto}
 .vp-wline{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center;
   padding:9px 0;border-bottom:1px dotted var(--line)}
 .vp-wline .nm{font-size:14px}
 .vp-wline .nm small{display:block;color:var(--muted);font-size:12px}
-.vp-winput{width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;text-align:right;font-variant-numeric:tabular-nums}
+.vp-winput{width:100%;padding:9px;border:1px solid var(--line);border-radius:var(--r-sm);text-align:right;font-variant-numeric:tabular-nums}
 .vp-gate{max-width:340px;margin:80px auto;text-align:center}
 .vp-toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));
   transform:translateX(-50%);background:var(--ink);color:#fff;max-width:calc(100% - 28px);
-  padding:12px 18px;border-radius:12px;font-size:14px;z-index:50;text-align:center;
+  padding:12px 18px;border-radius:var(--r-md);font-size:14px;z-index:50;text-align:center;
   box-shadow:0 8px 24px rgba(0,0,0,.25);animation:vptoast .2s ease-out}
 @keyframes vptoast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (prefers-reduced-motion:reduce){.vp-toast{animation:none}}
@@ -1547,14 +1605,14 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-col.off .vp-cmd{background:#FCFAF7;opacity:.72}
 .vp-col.off .vp-cmd:hover{opacity:1}
 .vp-col-empty{text-align:center;color:var(--muted);font-size:13px;padding:18px 10px;
-  border:1px dashed var(--line);border-radius:12px}
+  border:1px dashed var(--line);border-radius:var(--r-md)}
 @media (max-width:600px){.vp-cols{grid-template-columns:1fr;gap:6px}}
 
 /* champ masqué avec œil d'affichage */
 .vp-mdp{position:relative}
 .vp-mdp .vp-input{padding-right:46px}
 .vp-oeil{position:absolute;right:6px;top:50%;transform:translateY(-50%);
-  width:36px;height:36px;border-radius:9px;background:none;color:var(--muted);
+  width:36px;height:36px;border-radius:var(--r-sm);background:none;color:var(--muted);
   display:grid;place-items:center}
 .vp-oeil:active{color:var(--wine);background:var(--paper)}
 
@@ -1576,7 +1634,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
   padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));pointer-events:none}
 .vp-dock > *{pointer-events:auto}
 
-.vp-bar{width:100%;background:var(--wine);color:#fff;border-radius:15px;
+.vp-bar{width:100%;background:var(--wine);color:#fff;border-radius:var(--r-md);
   padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;
   box-shadow:0 10px 30px rgba(36,30,27,.3);
   animation:vppulse .42s cubic-bezier(.34,1.56,.64,1)}
@@ -1602,13 +1660,13 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-bar-chev{transition:transform .2s ease;transform:rotate(180deg)}
 .vp-bar-chev.on{transform:rotate(0deg)}
 
-.vp-sheet{background:var(--card);border:1px solid var(--line);border-radius:17px;
+.vp-sheet{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
   padding:16px;margin-bottom:10px;max-height:72vh;overflow-y:auto;
   -webkit-overflow-scrolling:touch;box-shadow:0 -4px 40px rgba(36,30,27,.22);
   animation:vpup .22s cubic-bezier(.22,1,.36,1)}
 @keyframes vpup{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
 .vp-sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.vp-sheet-x{width:32px;height:32px;border-radius:10px;background:var(--paper);
+.vp-sheet-x{width:32px;height:32px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);color:var(--muted);font-size:19px;line-height:1;
   display:grid;place-items:center;flex:0 0 auto}
 .vp-sheet-x:active{background:var(--line)}
@@ -1631,7 +1689,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* avertissement estimation (panier client) */
 .vp-avert{margin-top:12px;background:#FFF8EC;border:1px solid #F1DFBC;color:#7A5A20;
-  border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55}
+  border-radius:var(--r-md);padding:12px 14px;font-size:13px;line-height:1.55}
 .vp-avert b{display:inline}
 .vp-avert b:first-child{display:block;margin-bottom:4px;font-size:13.5px}
 
@@ -1642,7 +1700,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* menu déroulant rapide sur la carte produit (catégorie) */
 .vp-quick-select{flex:1;min-width:0;padding:7px 28px 7px 9px;border:1px solid var(--line);
-  border-radius:9px;background:#fff;color:var(--ink);font-family:inherit;font-size:14px;
+  border-radius:var(--r-sm);background:#fff;color:var(--ink);font-family:inherit;font-size:14px;
   appearance:none;-webkit-appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238A7E76' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 9px center}
@@ -1650,7 +1708,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* bandeau « ta commande est enregistrée » */
 .vp-macmd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  margin-top:16px;background:var(--green-s);border:1px solid #CFE3D5;border-radius:14px;padding:13px 15px}
+  margin-top:16px;background:var(--green-s);border:1px solid #CFE3D5;border-radius:var(--r-md);padding:13px 15px}
 .vp-macmd.fermee{background:var(--paper);border-color:var(--line)}
 .vp-macmd b{display:block;font-size:14.5px;color:var(--ink)}
 .vp-macmd small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
@@ -1671,52 +1729,52 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* bouton WhatsApp */
 .vp-wa{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;
-  background:#25D366;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;
+  background:#25D366;color:#fff;border-radius:var(--r-md);padding:11px 16px;font-weight:700;
   font-size:14.5px;text-decoration:none;box-shadow:0 2px 8px rgba(37,211,102,.28)}
 .vp-wa:active{background:#1EBE5B}
 .vp-wa svg{flex:0 0 auto}
 
 /* origine française */
 .vp-flag{margin-right:5px;vertical-align:-0.12em;flex:0 0 auto;
-  border-radius:2px;display:inline-block}
-.vp-fr-btn{flex:0 0 auto;width:36px;height:30px;border-radius:8px;background:var(--paper);
+  border-radius:var(--r-xs);display:inline-block}
+.vp-fr-btn{flex:0 0 auto;width:36px;height:30px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);display:grid;place-items:center;
   filter:grayscale(1);opacity:.45}
 .vp-fr-btn .vp-flag{margin:0}
 .vp-fr-btn.on{filter:none;opacity:1;background:#fff;border-color:var(--wine)}
 .vp-fr-btn:active{transform:scale(.94)}
 .vp-fr-case{display:flex;gap:11px;align-items:flex-start;margin-top:12px;padding:12px;
-  border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  border:1px solid var(--line);border-radius:var(--r-md);background:#fff;cursor:pointer}
 .vp-fr-case.on{background:#F4F7FC;border-color:#CBD8EC}
 .vp-fr-case input{width:20px;height:20px;flex:0 0 auto;margin:1px 0 0;accent-color:var(--wine)}
 .vp-fr-case small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
 
 /* rupture */
-.vp-rupt-pill{background:#FBEDED;border:1px solid #F0CFCF;color:#B3261E;border-radius:6px;
+.vp-rupt-pill{background:#FBEDED;border:1px solid #F0CFCF;color:#B3261E;border-radius:var(--r-xs);
   padding:1px 7px;font-size:11px;font-weight:800;letter-spacing:.04em}
-.vp-rupt-btn{flex:0 0 auto;padding:6px 10px;border-radius:8px;background:var(--paper);
+.vp-rupt-btn{flex:0 0 auto;padding:6px 10px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:700}
 .vp-rupt-btn.on{background:#FBEDED;border-color:#F0CFCF;color:#B3261E}
 .vp-rupt-case{display:flex;gap:11px;align-items:flex-start;margin-top:12px;padding:12px;
-  border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  border:1px solid var(--line);border-radius:var(--r-md);background:#fff;cursor:pointer}
 .vp-rupt-case.on{background:#FBEDED;border-color:#F0CFCF}
 .vp-rupt-case input{width:20px;height:20px;flex:0 0 auto;margin:1px 0 0;accent-color:#B3261E}
 .vp-rupt-case small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
 .vp-rupt-note{margin-top:10px;background:#FBEDED;border:1px solid #F0CFCF;color:#B3261E;
-  border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600}
+  border-radius:var(--r-sm);padding:9px 12px;font-size:13px;font-weight:600}
 .vp-wline.rupt{opacity:.75}
 .vp-wline.rupt .nm small{color:#B3261E;font-weight:700}
 .vp-barre{text-decoration:line-through}
 
 /* doublons */
 .vp-doublon{margin-top:10px;background:#FFF8EC;border:1px solid #F1DFBC;color:#7A5A20;
-  border-radius:12px;padding:11px 13px;font-size:13px}
+  border-radius:var(--r-md);padding:11px 13px;font-size:13px}
 .vp-doublon-l{display:flex;justify-content:space-between;align-items:center;gap:10px;
   margin-top:8px;padding-top:8px;border-top:1px dotted #F1DFBC}
 .vp-doublon-l > span{min-width:0}
 
 /* bouton « copier ≈ » */
-.vp-approx{flex:0 0 auto;padding:4px 10px;border-radius:7px;background:var(--paper);
+.vp-approx{flex:0 0 auto;padding:4px 10px;border-radius:var(--r-xs);background:var(--paper);
   border:1px solid var(--line);color:var(--muted);font-size:12px;font-weight:700}
 .vp-approx:active{background:var(--line);color:var(--wine)}
 
@@ -1725,73 +1783,73 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* pastille DLC */
 .vp-dlc{display:inline-flex;align-items:center;gap:4px;background:#FFF8EC;border:1px solid #F1DFBC;
-  color:#7A5A20;border-radius:6px;padding:1px 7px;font-size:11.5px;font-weight:700;white-space:nowrap}
+  color:#7A5A20;border-radius:var(--r-xs);padding:1px 7px;font-size:11.5px;font-weight:700;white-space:nowrap}
 .vp-dlc.urgent{background:var(--red-s);border-color:#F0CFCF;color:var(--wine)}
 .vp-dlc.passe{background:var(--paper);border-color:var(--line);color:var(--muted);text-decoration:line-through}
 .vp-dlc-edit{display:flex;align-items:center;gap:8px;margin-top:9px;
   padding-top:9px;border-top:1px dotted var(--line)}
 .vp-dlc-edit label{font-size:12px;font-weight:700;color:var(--muted);flex:0 0 auto}
-.vp-dlc-input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:9px;
+.vp-dlc-input{flex:1;min-width:0;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r-sm);
   background:#fff;color:var(--ink);font-family:inherit;font-size:14px}
 .vp-dlc-input:focus{outline:none;border-color:var(--wine)}
-.vp-dlc-x{width:28px;height:28px;flex:0 0 auto;border-radius:8px;background:var(--paper);
+.vp-dlc-x{width:28px;height:28px;flex:0 0 auto;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);color:var(--muted);font-size:14px;display:grid;place-items:center}
 
 /* sélecteur d'icône */
 .vp-emoji-bar{display:flex;gap:10px;align-items:center;margin-bottom:10px}
-.vp-emoji-cur{width:46px;height:46px;flex:0 0 auto;border-radius:12px;background:var(--paper);
+.vp-emoji-cur{width:46px;height:46px;flex:0 0 auto;border-radius:var(--r-md);background:var(--paper);
   border:1px solid var(--line);display:grid;place-items:center;font-size:26px;line-height:1}
-.vp-emoji-box{max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:12px;
+.vp-emoji-box{max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--r-md);
   padding:10px;background:#fff;-webkit-overflow-scrolling:touch}
 .vp-emoji-grp{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
   color:var(--muted);margin:8px 2px 6px}
 .vp-emoji-box > div:first-child .vp-emoji-grp{margin-top:0}
 .vp-emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px}
-.vp-emoji-btn{height:42px;border-radius:10px;background:var(--paper);border:1px solid var(--line);
+.vp-emoji-btn{height:42px;border-radius:var(--r-sm);background:var(--paper);border:1px solid var(--line);
   font-size:22px;line-height:1;display:grid;place-items:center}
 .vp-emoji-btn:active{transform:scale(.92)}
 .vp-emoji-btn.on{background:#fff;border-color:var(--wine);box-shadow:0 0 0 2px rgba(138,46,46,.25)}
 
 /* variantes — sélecteur client */
 .vp-variante{margin-top:6px;width:100%;max-width:230px;padding:7px 30px 7px 10px;
-  border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);
+  border:1px solid var(--line);border-radius:var(--r-sm);background:#fff;color:var(--ink);
   font-family:inherit;font-size:14px;font-weight:600;appearance:none;-webkit-appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238A2E2E' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat;background-position:right 10px center}
 .vp-variante:focus{outline:none;border-color:var(--wine)}
 
 /* variantes — éditeur admin */
-.vp-varbox{margin-top:18px;padding:14px;border:1px dashed var(--line);border-radius:13px;background:var(--paper)}
-.vp-var{background:#fff;border:1px solid var(--line);border-radius:11px;padding:11px;margin-top:10px}
+.vp-varbox{margin-top:18px;padding:14px;border:1px dashed var(--line);border-radius:var(--r-md);background:var(--paper)}
+.vp-var{background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);padding:11px;margin-top:10px}
 .vp-var-tools{display:flex;gap:5px;flex:0 0 auto}
-.vp-var-btn{width:32px;height:32px;border-radius:8px;background:var(--paper);border:1px solid var(--line);
+.vp-var-btn{width:32px;height:32px;border-radius:var(--r-sm);background:var(--paper);border:1px solid var(--line);
   color:var(--muted);font-size:15px;font-weight:700;display:grid;place-items:center}
 .vp-var-btn:disabled{opacity:.35}
 .vp-var-btn.del{color:var(--wine)}
 .vp-var-btn:active:not(:disabled){transform:scale(.94)}
 
 /* réponses au questionnaire (admin) */
-.vp-rep{border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:9px;background:#fff}
+.vp-rep{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 13px;margin-bottom:9px;background:#fff}
 .vp-rep-t{margin:6px 0 4px;font-size:14px;line-height:1.55;white-space:pre-wrap}
 
 /* saisie d'une commande par l'organisateur */
 .vp-saisie-ouvrir{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;
-  margin-bottom:14px;padding:13px;border-radius:13px;background:var(--blanc);
+  margin-bottom:14px;padding:13px;border-radius:var(--r-md);background:var(--blanc);
   border:1.5px dashed var(--wine);color:var(--wine);font-weight:800;font-size:14.5px}
 .vp-saisie-ouvrir span{font-size:18px;line-height:1}
 .vp-saisie-ouvrir:active{background:var(--paper)}
 .vp-saisie{border-color:var(--wine);box-shadow:0 0 0 1px var(--wine),var(--shadow)}
-.vp-saisie-choix{padding:11px 12px;border-radius:11px;background:var(--paper);
+.vp-saisie-choix{padding:11px 12px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .vp-saisie-q{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .vp-saisie-q .vp-input{width:84px;padding:9px 10px}
 .vp-seg button:disabled{opacity:.4}
 
 /* ajout d'une ligne depuis les pesées */
-.vp-ajout-b{width:100%;margin-top:10px;padding:11px;border-radius:11px;background:var(--blanc);
+.vp-ajout-b{width:100%;margin-top:10px;padding:11px;border-radius:var(--r-sm);background:var(--blanc);
   border:1.5px dashed var(--wine);color:var(--wine);font-weight:800;font-size:14px}
 .vp-ajout-b:active{background:var(--paper)}
-.vp-ajout{margin-top:12px;padding:13px;border-radius:12px;background:var(--paper);
+.vp-ajout{margin-top:12px;padding:13px;border-radius:var(--r-md);background:var(--paper);
   border:1px solid var(--wine)}
 .vp-ajout .vp-pl-g{margin-top:10px}
 .vp-ajout .vp-pl-g label span{display:block;font-size:11px;font-weight:700;
@@ -1801,6 +1859,10 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-tab-car{border-style:dashed;border-color:#E0A23C;color:#B07318}
 .vp-tab-car.on{background:linear-gradient(135deg,#E0852C,#C2521A);border-color:#A8440F;
   color:#fff;border-style:solid}
+/* ---- pastilles ----
+   Même gabarit pour toutes : seule la couleur distingue une pastille
+   d'une autre. Neuf variantes avec chacune sa géométrie, c'est ce
+   genre d'écart d'un pixel qui donne l'impression de bricolage. */
 .vp-badge-car{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;
   background:#FFF4E0;border:1px solid #E8C98A;color:#8A5A12;font-size:10px;font-weight:800;
   letter-spacing:.04em;vertical-align:0.08em}
@@ -1826,12 +1888,12 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* nom WhatsApp (admin) */
 .vp-alias{display:inline-flex;align-items:center;gap:5px;margin:3px 0 1px;padding:1px 8px;
-  border-radius:6px;background:#E7F7EE;color:#1E7A45;font-size:12px;font-weight:700}
+  border-radius:var(--r-xs);background:#E7F7EE;color:#1E7A45;font-size:12px;font-weight:700}
 [data-theme="sombre"] .vp-alias{background:#18301F;color:#7FD39C}
 
 /* alerte messages (admin) */
 .vp-alerte-msg{width:100%;display:flex;align-items:center;gap:12px;text-align:left;
-  margin-bottom:14px;padding:13px 15px;border-radius:14px;
+  margin-bottom:14px;padding:13px 15px;border-radius:var(--r-md);
   background:#F2F6FB;border:1px solid #C9D8EC;color:var(--ink);
   box-shadow:0 2px 10px rgba(60,100,160,.12)}
 .vp-alerte-msg b{display:block;font-size:14.5px}
@@ -1841,7 +1903,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* réponse de l'organisateur (admin) */
 .vp-rep.attente{border-left:3px solid #E0A23C}
-.vp-rep-admin{margin:8px 0 4px;padding:9px 11px;border-radius:10px;
+.vp-rep-admin{margin:8px 0 4px;padding:9px 11px;border-radius:var(--r-sm);
   background:var(--green-s);border:1px solid #CFE3D5}
 .vp-rep-admin-l{display:block;font-size:11.5px;font-weight:700;color:var(--green);margin-bottom:3px}
 .vp-rep-admin p{margin:0 0 4px;font-size:14px;line-height:1.5;white-space:pre-wrap}
@@ -1850,7 +1912,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* fil d'échanges (profil client) */
 .vp-fil{margin-top:12px;display:flex;flex-direction:column;gap:6px}
-.vp-fil-moi,.vp-fil-lui{max-width:88%;padding:9px 12px;border-radius:14px;font-size:14px;
+.vp-fil-moi,.vp-fil-lui{max-width:88%;padding:9px 12px;border-radius:var(--r-md);font-size:14px;
   line-height:1.5;white-space:pre-wrap}
 .vp-fil-moi{align-self:flex-end;background:var(--paper);border:1px solid var(--line);
   border-bottom-right-radius:4px}
@@ -1869,7 +1931,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* questionnaire client */
 .vp-sondage{width:100%;display:flex;align-items:center;gap:12px;text-align:left;
-  margin-top:14px;padding:13px 15px;border-radius:14px;
+  margin-top:14px;padding:13px 15px;border-radius:var(--r-md);
   background:#F2F6FB;border:1px solid #D4E0EF;color:var(--ink)}
 .vp-sondage b{display:block;font-size:14.5px}
 .vp-sondage small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
@@ -1882,20 +1944,20 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* sélecteur de journée de vente (admin) */
 .vp-journee{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:10px 13px;
-  border:1px solid var(--line);border-radius:12px;background:#fff}
+  border:1px solid var(--line);border-radius:var(--r-md);background:#fff}
 .vp-journee label{font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
   color:var(--muted);flex:0 0 auto}
 .vp-journee.passee{background:#FFF8EC;border-color:#F1DFBC}
 .vp-journee.passee label{color:#7A5A20}
 
 /* promo — commandes admin */
-.vp-promo-btn{flex:0 0 auto;width:34px;height:30px;border-radius:8px;background:var(--paper);
+.vp-promo-btn{flex:0 0 auto;width:34px;height:30px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);font-size:14px;line-height:1;display:grid;place-items:center;
   filter:grayscale(1);opacity:.45}
 .vp-promo-btn.on{filter:none;opacity:1;background:#FFF4E0;border-color:#E0A23C}
 .vp-promo-btn:active{transform:scale(.94)}
 .vp-promo-case{display:flex;gap:11px;align-items:flex-start;margin-top:12px;padding:12px;
-  border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+  border:1px solid var(--line);border-radius:var(--r-md);background:#fff;cursor:pointer}
 .vp-promo-case.on{background:#FFF4E0;border-color:#F0D9AE}
 .vp-promo-case input{width:20px;height:20px;flex:0 0 auto;margin:1px 0 0;accent-color:#E0852C}
 .vp-promo-case small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.45}
@@ -1910,9 +1972,9 @@ textarea.vp-input{resize:vertical;min-height:64px}
 @media (max-width:380px){.vp-lien-auth{padding:9px 11px;font-size:12.5px}}
 
 /* bascule connexion / inscription */
-.vp-seg{display:flex;gap:4px;padding:4px;margin-bottom:6px;border-radius:12px;
+.vp-seg{display:flex;gap:4px;padding:4px;margin-bottom:6px;border-radius:var(--r-md);
   background:var(--paper);border:1px solid var(--line)}
-.vp-seg button{flex:1;padding:9px 8px;border-radius:9px;background:transparent;
+.vp-seg button{flex:1;padding:9px 8px;border-radius:var(--r-sm);background:transparent;
   color:var(--muted);font-size:13.5px;font-weight:700}
 .vp-seg button.on{background:#fff;color:var(--wine);box-shadow:0 1px 3px rgba(36,30,27,.12)}
 
@@ -1930,16 +1992,16 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-compte-tete{display:flex;justify-content:space-between;gap:10px;padding:18px 0 14px}
 .vp-auth{max-height:82vh}
 .vp-identite{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  margin-top:14px;padding:11px 13px;border-radius:12px;background:var(--paper);border:1px solid var(--line)}
+  margin-top:14px;padding:11px 13px;border-radius:var(--r-md);background:var(--paper);border:1px solid var(--line)}
 .vp-identite b{display:block;font-size:14.5px}
 .vp-identite small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px}
 
 /* vignette générée, pour les produits sans photo */
-.vp-tuile-sm{width:36px;height:36px;border-radius:9px}
+.vp-tuile-sm{width:36px;height:36px;border-radius:var(--r-sm)}
 .vp-tuile-sm .vp-tuile-e{font-size:18px}
 .vp-tab-photo{border-style:dashed}
 .vp-tab-photo.on{background:var(--ink);color:#fff;border-color:var(--ink);border-style:solid}
-.vp-tuile{position:relative;width:72px;height:72px;flex:0 0 auto;border-radius:14px;
+.vp-tuile{position:relative;width:72px;height:72px;flex:0 0 auto;border-radius:var(--r-md);
   overflow:hidden;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
 .vp-tuile-f{position:absolute;inset:0;
   background:repeating-linear-gradient(115deg,rgba(255,255,255,.14) 0 9px,transparent 9px 20px)}
@@ -1957,7 +2019,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 @media (max-width:340px){.vp-theme-txt{display:none}.vp-theme{padding:0 9px}}
 
 /* boutique fermée */
-.vp-ferme{text-align:center;margin-top:22px;padding:30px 20px;border-radius:16px;
+.vp-ferme{text-align:center;margin-top:22px;padding:30px 20px;border-radius:var(--radius);
   background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow)}
 .vp-ferme-ico{font-size:32px;line-height:1}
 .vp-ferme b{display:block;margin-top:10px;font-size:17px}
@@ -1967,7 +2029,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* dernière ligne droite */
 .vp-urgence{display:flex;align-items:center;gap:10px;margin-top:14px;padding:11px 14px;
-  border-radius:12px;background:var(--red-s);border:1px solid #F0CFCF;color:var(--wine);
+  border-radius:var(--r-md);background:var(--red-s);border:1px solid #F0CFCF;color:var(--wine);
   font-size:14px}
 .vp-urgence b{font-weight:800}
 .vp-urgence-ico{font-size:18px;line-height:1;animation:vpbat 1.6s ease-in-out infinite}
@@ -1977,7 +2039,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 /* ajout direct depuis le carrousel */
 .vp-car-bas{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:6px}
 .vp-car-bas .lp{margin-top:0}
-.vp-car-ajout{flex:0 0 auto;padding:10px 16px;border-radius:11px;background:#fff;color:#8A2E2E;
+.vp-car-ajout{flex:0 0 auto;padding:10px 16px;border-radius:var(--r-sm);background:#fff;color:#8A2E2E;
   font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 3px 12px rgba(0,0,0,.28)}
 .vp-car-ajout:active{transform:scale(.95)}
 .vp-car-diapo{cursor:pointer}
@@ -2021,7 +2083,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* ===== FERMETURE EXCEPTIONNELLE ===== */
 .vp-conges{display:flex;gap:13px;align-items:flex-start;margin-top:14px;padding:14px 16px;
-  border-radius:15px;background:#FFF4E2;border:1px solid #F0D7AC;color:#6E4A14}
+  border-radius:var(--r-md);background:#FFF4E2;border:1px solid #F0D7AC;color:#6E4A14}
 .vp-conges.ferme{background:#F6EEF6;border-color:#DDC9DD;color:#5A3A5A}
 [data-theme="sombre"] .vp-conges{background:#2E2415;border-color:#4F3D1E;color:#F0CE97}
 [data-theme="sombre"] .vp-conges.ferme{background:#2B1F2B;border-color:#4A354A;color:#E2BDE2}
@@ -2054,7 +2116,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-rail::-webkit-scrollbar{display:none}
 
 .vp-rail-c{flex:0 0 150px;scroll-snap-align:start;background:var(--card);
-  border:1px solid var(--line);border-radius:14px;overflow:hidden;
+  border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;
   display:flex;flex-direction:column;text-align:left;position:relative}
 .vp-rail-c:active{transform:scale(.98)}
 .vp-rail-img{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--paper);
@@ -2078,7 +2140,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 .vp-car{position:relative;margin-top:20px}
 .vp-car-piste{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;
-  border-radius:20px;box-shadow:0 10px 30px rgba(36,30,27,.16);
+  border-radius:var(--radius);box-shadow:0 10px 30px rgba(36,30,27,.16);
   scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .vp-car-piste::-webkit-scrollbar{display:none}
 .vp-car-diapo{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;
@@ -2107,9 +2169,9 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-vitrine.n2 .petit{grid-column:1 / -1}
 
 .vp-hero{position:relative;display:block;width:100%;padding:0;margin:0;
-  border:none;border-radius:20px;overflow:hidden;aspect-ratio:2.15/1;
+  border:none;border-radius:var(--radius);overflow:hidden;aspect-ratio:2.15/1;
   box-shadow:0 10px 30px rgba(36,30,27,.16);cursor:pointer}
-.vp-hero.petit{aspect-ratio:1.15/1;border-radius:16px;box-shadow:0 6px 18px rgba(36,30,27,.14)}
+.vp-hero.petit{aspect-ratio:1.15/1;border-radius:var(--radius);box-shadow:0 6px 18px rgba(36,30,27,.14)}
 .vp-vitrine.n2 .vp-hero.petit{aspect-ratio:2.15/1}
 .vp-hero.petit .txt{padding:11px 12px}
 .vp-hero.petit .eti{font-size:9.5px;padding:3px 8px}
@@ -2135,19 +2197,19 @@ textarea.vp-input{resize:vertical;min-height:64px}
 /* prix barré */
 .vp-prix-barre{margin-right:7px;color:var(--muted);text-decoration:line-through;
   font-size:13.5px;font-weight:600}
-.vp-remise{display:inline-block;margin-right:7px;padding:1px 7px;border-radius:6px;
+.vp-remise{display:inline-block;margin-right:7px;padding:1px 7px;border-radius:var(--r-xs);
   background:var(--red-s);color:var(--wine);font-size:11.5px;font-weight:800}
 
 /* demandes de produits hors catalogue */
 .vp-demande-lien{width:100%;display:flex;align-items:center;gap:12px;text-align:left;
-  margin-top:20px;padding:13px 15px;border-radius:14px;background:var(--card);
+  margin-top:20px;padding:13px 15px;border-radius:var(--r-md);background:var(--card);
   border:1px dashed var(--line);color:var(--ink)}
 .vp-demande-lien b{display:block;font-size:14.5px}
 .vp-demande-lien small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-.vp-badge-dem{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;
+.vp-badge-dem{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;
   background:#3B5B8C;color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;
   vertical-align:0.08em}
-.vp-demandes{margin-top:14px;padding:12px 13px;border-radius:12px;
+.vp-demandes{margin-top:14px;padding:12px 13px;border-radius:var(--r-md);
   background:#F2F6FB;border:1px dashed #C9D8EC}
 [data-theme="sombre"] .vp-demandes{background:#1B2330;border-color:#2C3A50}
 .vp-demandes > b{display:block;font-size:13.5px}
@@ -2156,7 +2218,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
   padding:8px 0;border-bottom:1px dotted var(--line);font-size:14px}
 .vp-demande-l .l{min-width:0}
 .vp-demande-l .l small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
-.vp-demande-x{width:28px;height:28px;flex:0 0 auto;border-radius:8px;background:var(--blanc);
+.vp-demande-x{width:28px;height:28px;flex:0 0 auto;border-radius:var(--r-sm);background:var(--blanc);
   border:1px solid var(--line);color:var(--muted);font-size:16px;display:grid;place-items:center}
 .vp-demande-f{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .vp-demande-q{display:grid;grid-template-columns:72px 1fr auto;gap:8px;align-items:center}
@@ -2170,7 +2232,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-sugg-b:active{background:var(--paper);transform:scale(.96)}
 
 /* reformulation d'une demande (pesées) */
-.vp-reform{margin-top:10px;padding:10px 11px;border-radius:10px;
+.vp-reform{margin-top:10px;padding:10px 11px;border-radius:var(--r-sm);
   background:#F2F6FB;border:1px solid #C9D8EC}
 [data-theme="sombre"] .vp-reform{background:#1B2330;border-color:#2C3A50}
 .vp-reform-o{display:block;font-size:12.5px;color:var(--muted);margin-bottom:8px;line-height:1.45}
@@ -2181,7 +2243,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-reform .vp-input{padding:9px 11px;font-size:15px}
 
 /* rappel des produits habituels */
-.vp-oublis{margin-top:14px;padding:12px 13px;border-radius:12px;
+.vp-oublis{margin-top:14px;padding:12px 13px;border-radius:var(--r-md);
   background:var(--paper);border:1px dashed var(--line)}
 .vp-oublis > b{display:block;font-size:13px;margin-bottom:8px;color:var(--ink)}
 .vp-oubli-l{display:flex;align-items:center;justify-content:space-between;gap:10px;
@@ -2200,7 +2262,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-prod .vp-pinfo{padding-right:26px}
 
 /* badge nouveauté */
-.vp-badge-neuf{display:inline-block;margin-left:7px;padding:1px 8px;border-radius:999px;
+.vp-badge-neuf{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;
   font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#fff;background:var(--green);
   vertical-align:0.08em}
 
@@ -2216,13 +2278,13 @@ textarea.vp-input{resize:vertical;min-height:64px}
 [data-theme="sombre"] .vp-badge-dbl{background:#36220F;border-color:#5A3A19;color:#F0B183}
 
 .vp-prec{display:flex;align-items:flex-start;gap:12px;margin-top:14px;padding:13px 15px;
-  border-radius:13px;background:#F2F0FB;border:1px solid #D7D1EE;color:var(--ink)}
+  border-radius:var(--r-md);background:#F2F0FB;border:1px solid #D7D1EE;color:var(--ink)}
 .vp-prec b{display:block;font-size:14.5px}
 .vp-prec small{display:block;color:var(--muted);font-size:13px;margin-top:3px;line-height:1.55}
 .vp-prec small b{display:inline;color:var(--ink)}
 .vp-prec-ico{font-size:21px;line-height:1;flex:0 0 auto}
 [data-theme="sombre"] .vp-prec{background:#1E1B2B;border-color:#342E48}
-.vp-prec-panier{margin-top:12px;padding:12px 14px;border-radius:12px;
+.vp-prec-panier{margin-top:12px;padding:12px 14px;border-radius:var(--r-md);
   background:#F2F0FB;border:1px solid #D7D1EE;font-size:13px;line-height:1.6;color:var(--muted)}
 .vp-prec-panier > b{display:block;margin-bottom:3px;font-size:13.5px;color:var(--ink)}
 .vp-prec-panier b{color:var(--ink)}
@@ -2320,11 +2382,11 @@ textarea.vp-input{resize:vertical;min-height:64px}
   border-radius:0;box-shadow:none;background:transparent;margin-bottom:0;padding:15px 2px}
 [data-style="epure"] .vp-section{background:transparent;border:none;box-shadow:none;
   border-top:1px solid var(--line);border-radius:0;padding:16px 2px}
-[data-style="epure"] .vp-photo,[data-style="epure"] .vp-tuile{border-radius:8px}
-[data-style="epure"] .vp-tag{border-radius:4px}
+[data-style="epure"] .vp-photo,[data-style="epure"] .vp-tuile{border-radius:var(--r-sm)}
+[data-style="epure"] .vp-tag{border-radius:var(--r-xs)}
 [data-style="epure"] .vp-add{background:transparent;color:var(--ink);
-  border:1px solid #DCD6CD;font-weight:600;border-radius:8px}
-[data-style="epure"] .vp-cta,[data-style="epure"] .vp-btn{border-radius:8px}
+  border:1px solid #DCD6CD;font-weight:600;border-radius:var(--r-sm)}
+[data-style="epure"] .vp-cta,[data-style="epure"] .vp-btn{border-radius:var(--r-sm)}
 [data-style="epure"] .vp-title{font-family:'Inter',sans-serif;font-weight:700;letter-spacing:-.03em}
 [data-style="epure"] .vp-h2{font-family:'Inter',sans-serif;font-weight:600;letter-spacing:-.02em}
 /* le bandeau perd sa boîte : il devient le haut de la page */
@@ -2347,7 +2409,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
   border:1px solid var(--line)}
 [data-style="epure"] .vp-coll-pi span{border-color:#FCFBF9;color:#2A2622}
 [data-style="epure"] .vp-bar{background:#FFFFFF;color:var(--ink);border:1px solid var(--line);
-  border-radius:10px;box-shadow:0 4px 18px rgba(36,30,27,.09);animation:none}
+  border-radius:var(--r-sm);box-shadow:0 4px 18px rgba(36,30,27,.09);animation:none}
 [data-style="epure"] .vp-bar-r{color:var(--wine);font-family:'Inter',sans-serif;font-weight:700}
 [data-style="epure"] .vp-bar-badge{background:var(--wine);color:#fff}
 
@@ -2357,16 +2419,16 @@ textarea.vp-input{resize:vertical;min-height:64px}
   --line:#E9E5DE; --radius:22px;
   --shadow:0 1px 2px rgba(31,29,26,.04),0 8px 22px rgba(31,29,26,.06);
 }
-[data-style="flottant"] .vp-prod{border:none;border-radius:20px;box-shadow:var(--shadow);padding:12px}
-[data-style="flottant"] .vp-section{border:none;border-radius:24px;box-shadow:var(--shadow)}
-[data-style="flottant"] .vp-photo,[data-style="flottant"] .vp-tuile{border-radius:16px}
+[data-style="flottant"] .vp-prod{border:none;border-radius:var(--radius);box-shadow:var(--shadow);padding:12px}
+[data-style="flottant"] .vp-section{border:none;border-radius:var(--r-xl);box-shadow:var(--shadow)}
+[data-style="flottant"] .vp-photo,[data-style="flottant"] .vp-tuile{border-radius:var(--radius)}
 [data-style="flottant"] .vp-tag{border-radius:999px}
 [data-style="flottant"] .vp-add{border-radius:999px;padding:10px 18px}
 [data-style="flottant"] .vp-cta{border-radius:999px;padding:16px}
 [data-style="flottant"] .vp-btn{border-radius:999px}
-[data-style="flottant"] .vp-input,[data-style="flottant"] .vp-quick-select{border-radius:14px}
+[data-style="flottant"] .vp-input,[data-style="flottant"] .vp-quick-select{border-radius:var(--r-md)}
 [data-style="flottant"] .vp-coll{background:var(--card);color:var(--ink);
-  border-radius:24px;box-shadow:var(--shadow)}
+  border-radius:var(--r-xl);box-shadow:var(--shadow)}
 [data-style="flottant"] .vp-coll.presse{background:var(--card)}
 [data-style="flottant"] .vp-coll.presse .vp-coll-t{color:var(--wine)}
 [data-style="flottant"] .vp-coll-s{color:var(--muted)}
@@ -2386,7 +2448,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
    le contenu monte par-dessus, on le repousse pour revenir. */
 .vp-fiche{position:fixed;left:50%;bottom:0;z-index:41;width:100%;max-width:600px;
   max-height:88vh;overflow-y:auto;overscroll-behavior:contain;background:var(--card);
-  border-radius:22px 22px 0 0;box-shadow:0 -8px 40px rgba(36,30,27,.26);
+  border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:0 -8px 40px rgba(36,30,27,.26);
   transform:translateX(-50%);animation:vpmonte .26s cubic-bezier(.2,.9,.3,1);
   padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
 @keyframes vpmonte{from{transform:translate(-50%,100%)}to{transform:translate(-50%,0)}}
@@ -2404,7 +2466,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-fiche-l{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
 .vp-fiche-d{font-size:13px;color:var(--muted);line-height:1.5;margin-top:12px}
 .vp-fiche-q{display:flex;align-items:center;gap:14px;margin-top:16px}
-.vp-fiche-q button{width:46px;height:46px;border-radius:14px;border:1px solid var(--line);
+.vp-fiche-q button{width:46px;height:46px;border-radius:var(--r-md);border:1px solid var(--line);
   background:var(--paper);color:var(--ink);font-size:22px;line-height:1}
 .vp-fiche-q button:disabled{opacity:.35}
 .vp-fiche-q .n{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:21px;
@@ -2421,7 +2483,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-frise-e{display:flex;gap:13px;align-items:flex-start;position:relative;padding-bottom:17px}
 .vp-frise-e:last-child{padding-bottom:0}
 .vp-frise-e:not(:last-child)::before{content:'';position:absolute;left:8px;top:21px;bottom:3px;
-  width:2px;background:var(--line);border-radius:2px}
+  width:2px;background:var(--line);border-radius:var(--r-xs)}
 .vp-frise-e.ok:not(:last-child)::before{background:var(--green)}
 .vp-frise-p{width:18px;height:18px;border-radius:50%;flex:0 0 auto;margin-top:2px;
   border:2px solid var(--line);background:var(--card);display:grid;place-items:center;
@@ -2440,7 +2502,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 @keyframes vpskel{0%,100%{opacity:.35}50%{opacity:.7}}
 @media (prefers-reduced-motion:reduce){.vp-skel{animation:none}}
 .vp-skel-logo{width:84px;height:84px;border-radius:50%;margin:60px auto 12px}
-.vp-skel-titre{width:62%;height:30px;margin:0 auto 16px;border-radius:9px}
+.vp-skel-titre{width:62%;height:30px;margin:0 auto 16px;border-radius:var(--r-sm)}
 .vp-skel-band{height:168px;margin-bottom:22px}
 .vp-skel-prod{height:100px;margin-bottom:10px}
 
@@ -2505,7 +2567,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-porte-lien{background:none;border:none;color:var(--muted);font-size:13px;
   text-decoration:underline;padding:10px;cursor:pointer}
 .vp-porte-p{font-size:12px;color:var(--muted);line-height:1.5;margin-top:22px}
-.vp-badge-rang{display:inline-block;margin-left:7px;padding:1px 8px;border-radius:999px;
+.vp-badge-rang{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;
   font-size:11.5px;font-weight:700;letter-spacing:.02em;vertical-align:middle;
   background:rgba(0,0,0,.06);color:var(--muted)}
 .vp-lieu-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -2516,7 +2578,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
   cursor:pointer}
 .vp-lieu-s:disabled{opacity:.5;cursor:default}
 .vp-panier-d{flex-basis:100%;margin-top:8px;padding:10px 12px;
-  border-radius:12px;background:rgba(0,0,0,.04)}
+  border-radius:var(--r-md);background:rgba(0,0,0,.04)}
 .vp-panier-l{display:flex;gap:8px;align-items:baseline;padding:3px 0;font-size:14px}
 .vp-panier-l b{flex:0 0 auto;min-width:46px}
 .vp-porte-srv{background:none;border:0;padding:0;font:inherit;color:inherit;
@@ -2541,12 +2603,12 @@ textarea.vp-input{resize:vertical;min-height:64px}
   text-decoration:underline;padding:4px 0;cursor:pointer}
 
 /* avertissement DLC : le produit ne tiendra pas jusqu'au retrait */
-.vp-dlcav{margin-top:6px;padding:7px 10px;border-radius:9px;background:#FFF4E2;
+.vp-dlcav{margin-top:6px;padding:7px 10px;border-radius:var(--r-sm);background:#FFF4E2;
   border:1px solid #F0DCB6;color:#7A5518;font-size:12px;line-height:1.4}
 [data-theme="sombre"] .vp-dlcav{background:#2C2214;border-color:#4C3A1E;color:#E8C98F}
 
 .vp-live{display:flex;align-items:center;gap:8px;margin-bottom:14px;padding:9px 13px;
-  border-radius:10px;background:var(--blanc);border:1px solid var(--line);
+  border-radius:var(--r-sm);background:var(--blanc);border:1px solid var(--line);
   color:var(--muted);font-size:13px;font-weight:600}
 .vp-live.on{background:var(--green-s);border-color:#CFE3D5;color:var(--green)}
 .vp-live-pt{width:8px;height:8px;border-radius:50%;background:var(--line);flex:0 0 auto}
@@ -2556,7 +2618,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* preuve sociale */
 .vp-social{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:14px;padding:9px 13px;
-  border-radius:10px;background:var(--green-s);border:1px solid #CFE3D5;
+  border-radius:var(--r-sm);background:var(--green-s);border:1px solid #CFE3D5;
   color:var(--green);font-size:13px;font-weight:600}
 .vp-social-pt{width:8px;height:8px;border-radius:50%;background:var(--green);
   animation:vpbat 2s ease-in-out infinite}
@@ -2565,7 +2627,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 
 /* rappel de la dernière commande */
 .vp-rappel{width:100%;display:flex;align-items:center;gap:12px;text-align:left;
-  margin-top:14px;padding:13px 15px;border-radius:14px;background:#fff;
+  margin-top:14px;padding:13px 15px;border-radius:var(--r-md);background:#fff;
   border:1px solid var(--line);box-shadow:var(--shadow);color:var(--ink)}
 .vp-rappel b{display:block;font-size:14.5px}
 .vp-rappel small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
@@ -2573,7 +2635,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-rappel:active{transform:scale(.99);background:var(--paper)}
 
 /* rubrique promos vide */
-.vp-promo-vide{text-align:center;margin-top:20px;padding:26px 18px;border-radius:14px;
+.vp-promo-vide{text-align:center;margin-top:20px;padding:26px 18px;border-radius:var(--r-md);
   background:#FFF8EC;border:1px dashed #F0D9AE}
 .vp-promo-vide b{display:block;margin-top:8px;font-size:15px;color:#7A5A20}
 .vp-promo-vide small{display:block;margin-top:4px;color:var(--muted);font-size:13px}
@@ -2588,13 +2650,13 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-tab-nb{margin-left:6px;background:rgba(255,255,255,.28);border-radius:999px;
   padding:1px 7px;font-size:11.5px;font-weight:800}
 .vp-eclair{margin-right:5px;font-size:13px;vertical-align:-0.05em}
-.vp-badge-promo{display:inline-flex;align-items:center;margin-left:7px;padding:1px 8px;
+.vp-badge-promo{display:inline-flex;align-items:center;margin-left:6px;padding:1px 8px;
   border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#fff;
   background:linear-gradient(135deg,#F0B429,#E0852C);vertical-align:0.08em}
 .vp-badge-promo .vp-eclair{margin-right:3px;font-size:11px}
 
 /* ligne de saisie des pesées */
-.vp-pl{border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:10px;background:#fff}
+.vp-pl{border:1px solid var(--line);border-radius:var(--r-md);padding:11px 12px;margin-bottom:10px;background:#fff}
 .vp-pl.rupt{background:#FDF6F6;border-color:#F0CFCF}
 .vp-pl-h{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .vp-pl-h .nm{min-width:0;font-size:14.5px;font-weight:600}
@@ -2608,7 +2670,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
   margin-top:9px;padding-top:8px;border-top:1px dotted var(--line);font-size:13px;color:var(--muted)}
 .vp-pl-f b{font-size:15.5px;color:var(--wine);font-variant-numeric:tabular-nums}
 .vp-groupe-prix{display:grid;grid-template-columns:1fr 92px 92px;gap:8px;align-items:center;
-  margin:10px 0 12px;padding:9px 11px;border-radius:10px;background:var(--paper);
+  margin:10px 0 12px;padding:9px 11px;border-radius:var(--r-sm);background:var(--paper);
   border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--muted)}
 @media (max-width:430px){
   .vp-groupe-prix{grid-template-columns:1fr 1fr;row-gap:6px}
@@ -2616,7 +2678,7 @@ textarea.vp-input{resize:vertical;min-height:64px}
 }
 
 /* liste d'encaissement (pesées) */
-.vp-liste{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.vp-liste{margin-top:12px;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
 .vp-liste-l{display:flex;justify-content:space-between;align-items:center;gap:12px;
   padding:10px 13px;font-size:14.5px;border-bottom:1px solid var(--line);background:#fff}
 .vp-liste-l:nth-child(even){background:var(--paper)}
@@ -2756,6 +2818,10 @@ export default function App() {
      L'admin, lui, a besoin de tout voir. */
   const vueRef = useRef(view);
   const sessionRef = useRef(null);
+  /* Tant que le catalogue n'est pas revenu, la boutique ne doit pas
+     annoncer « aucun produit » : c'est faux, et ça se lit comme une
+     panne. On distingue donc « vide » de « pas encore là ». */
+  const [catalogueCharge, setCatalogueCharge] = useState(false);
   const loadBase = async () => {
     if (!supabase) return;
     const { data: s } = await supabase.from('viande_settings').select('*').eq('id', 1).single();
@@ -2764,11 +2830,11 @@ export default function App() {
        ne l'affiche pas, mais le charger suffirait à envoyer tes prix de
        vente dans son navigateur : il suffit d'ouvrir les outils de
        développement pour les y lire. On ne les envoie donc pas. */
-    if (vueRef.current === 'fournisseur') { setProduits([]); return; }
+    if (vueRef.current === 'fournisseur') { setProduits([]); setCatalogueCharge(true); return; }
     /* Même raisonnement derrière la porte : inutile d'envoyer le
        catalogue au navigateur de quelqu'un qui ne doit pas le voir. */
     if (vueRef.current === 'client' && s && s.acces_membres && !sessionRef.current) {
-      setProduits([]); return;
+      setProduits([]); setCatalogueCharge(true); return;
     }
     const pourAdmin = vueRef.current === 'admin';
     let req = supabase.from('viande_produits').select('*').order('ordre');
@@ -2781,6 +2847,7 @@ export default function App() {
       p = retour.data;
     }
     if (p) setProduits(p);
+    setCatalogueCharge(true);
   };
   /* ---- quantités déjà commandées ----
      Calculées par la base, qui seule peut additionner les commandes
@@ -2958,7 +3025,7 @@ export default function App() {
         />
       ) : (
         <Client
-          settings={settings} produits={produits} now={now}
+          settings={settings} produits={produits} now={now} catalogueCharge={catalogueCharge}
           fermetureAt={fermetureAt} ouvertureAt={ouvertureAt} ouvert={ouvert}
           estSemaine={estSemaine} ferie={ferie} jourOuvert={jourOuvert} prochaineAt={prochaineReelle}
           forcee={forcee} conges={conges} commandees={commandees}
@@ -3644,6 +3711,17 @@ function EcranProfilManquant({ session, chargerProfil, showToast }) {
 }
 
 function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
+  /* Les notifications se règlent ici, en permanence. Le bandeau de
+     la boutique n'est qu'un raccourci : si on l'a manqué ou refusé,
+     rien n'est perdu. */
+  const [feuillePush, setFeuillePush] = useState(false);
+  const [pushActif, setPushActif] = useState(false);
+  useEffect(() => {
+    if (!pushPossible()) return;
+    navigator.serviceWorker.ready
+      .then((r) => r.pushManager.getSubscription())
+      .then((a) => setPushActif(!!a), () => {});
+  }, []);
   const [commandes, setCommandes] = useState([]);
   /* Changement de mot de passe sans e-mail : la personne est déjà
      connectée, donc son identité est établie. C'est la voie la plus
@@ -3831,6 +3909,27 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
         <button className="vp-btn ghost sm" onClick={deconnecter}>Se déconnecter</button>
       </div>
 
+      {pushPossible() && profil && (
+        <button className="vp-section vp-reglage-l" onClick={() => setFeuillePush(true)}>
+          <span className="vp-bp-i" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+              <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+            </svg>
+          </span>
+          <span className="vp-bp-t" style={{ flex: 1 }}>
+            <b>Mes notifications</b>
+            <small>{pushActif ? 'Activées sur cet appareil' : 'Désactivées'}</small>
+          </span>
+          <span className={`vp-pastille ${pushActif ? 'on' : ''}`} aria-hidden="true" />
+        </button>
+      )}
+
+      <FeuillePush userId={profil && profil.id} ouvert={feuillePush}
+        onFermer={() => setFeuillePush(false)} showToast={showToast}
+        dejaAbonne={pushActif} surChangement={setPushActif} />
+
       {profil && estAnniversaire(profil.date_naissance) && (
         <div className="vp-prec-panier" style={{ marginBottom: 14 }}>
           <b>🎂 Joyeux anniversaire {profil.nom} !</b>
@@ -3997,9 +4096,21 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
       )}
 
       {chargement ? (
-        <div className="vp-empty">Chargement…</div>
+        <div style={{ marginTop: 14 }}>
+          {[0, 1, 2].map((i) => (
+            <div className="vp-skel-carte" key={`skc-${i}`}>
+              <div className="vp-skel vp-skel-vig" />
+              <div className="vp-skel-txt">
+                <div className="vp-skel vp-skel-l1" />
+                <div className="vp-skel vp-skel-l2" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : commandes.length === 0 ? (
-        <div className="vp-empty">Tu n'as pas encore passé de commande.</div>
+        <EtatVide genre="commandes"
+          titre="Pas encore de commande"
+          texte="Dès que tu auras commandé, tu retrouveras ici le détail, le suivi et ta note." />
       ) : (
         <>
           <div className="vp-section">
@@ -4165,7 +4276,7 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
 /* ============================================================
    CLIENT — interface de commande
 ============================================================ */
-function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, estSemaine, ferie,
+function Client({ settings, produits, now, catalogueCharge, fermetureAt, ouvertureAt, ouvert, estSemaine, ferie,
   jourOuvert, prochaineAt, forcee, conges, commandees, voisinsProduit,
   rechargerStock, enLigne, showToast,
   session, profil, profilCharge, chargerProfil }) {
@@ -4417,6 +4528,33 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
   // la catégorie et les options (parfums, contenances)
   const [recherche, setRecherche] = useState('');
   const q = normaliser(recherche.trim());
+
+  /* ---- bandeau des notifications ----
+     Il n'apparaît que pour quelqu'un de connecté, qui n'est pas déjà
+     abonné et qui ne l'a pas renvoyé. Et pas à la première seconde :
+     on laisse la page s'afficher d'abord. */
+  const [feuillePush, setFeuillePush] = useState(false);
+  const [bandeauPush, setBandeauPush] = useState(false);
+  const [pushActif, setPushActif] = useState(true);   // on suppose actif jusqu'à vérification
+  useEffect(() => {
+    if (!connecte || !pushPossible()) return undefined;
+    let vivant = true;
+    let t = null;
+    (async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const abo = await reg.pushManager.getSubscription();
+        if (!vivant) return;
+        setPushActif(!!abo);
+        const refuse = window.localStorage.getItem(CLE_BANDEAU_PUSH) === 'non';
+        const dejaRefuseParLeNavigateur = Notification.permission === 'denied';
+        if (!abo && !refuse && !dejaRefuseParLeNavigateur) {
+          t = setTimeout(() => vivant && setBandeauPush(true), 2500);
+        }
+      } catch (e) { /* pas de service worker : pas de bandeau */ }
+    })();
+    return () => { vivant = false; if (t) clearTimeout(t); };
+  }, [connecte]);
   const visibles = !q ? dispo : dispo.filter((p) =>
     normaliser(p.nom).includes(q)
     || normaliser(libelleCat(catDe(p))).includes(q)
@@ -5720,7 +5858,24 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
       )}
 
       {dispo.length === 0 ? (
-        <div className="vp-empty">Aucun produit pour l'instant.</div>
+        !catalogueCharge ? (
+          <div style={{ marginTop: 18 }}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div className="vp-skel-carte" key={`sk-${i}`}>
+                <div className="vp-skel vp-skel-vig" />
+                <div className="vp-skel-txt">
+                  <div className="vp-skel vp-skel-l1" />
+                  <div className="vp-skel vp-skel-l2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EtatVide genre="boutique"
+            titre="L'étal est encore vide"
+            texte={`Les produits du jour ne sont pas encore en ligne. Reviens d'ici peu — `
+              + `ou demande à ${settings.titre || 'l\u2019organisateur'} dans le groupe.`} />
+        )
       ) : (
         <>
           <div className="vp-cat-nav">
@@ -5786,6 +5941,14 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
                 Tout afficher
               </button>
             </div>
+          )}
+
+          {q && visibles.length === 0 && (
+            <EtatVide genre="recherche"
+              titre={`Rien pour « ${recherche.trim()} »`}
+              texte="Essaie un mot plus court, ou sans la marque. Le catalogue change d'une semaine à l'autre."
+              action="Voir tout le catalogue"
+              onAction={() => { setRecherche(''); setFiltreCat('Tous'); }} />
           )}
 
           {vedettes.length > 0 && !q && filtreCat === 'Tous' && (
@@ -6061,6 +6224,19 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
         <div className="vp-ver">v{VERSION}</div>
       </div>
 
+      {bandeauPush && (
+        <BandeauPush
+          onOuvrir={() => { setBandeauPush(false); setFeuillePush(true); }}
+          onJamais={() => {
+            setBandeauPush(false);
+            try { window.localStorage.setItem(CLE_BANDEAU_PUSH, 'non'); } catch (e) {}
+          }} />
+      )}
+
+      <FeuillePush userId={session && session.user.id} ouvert={feuillePush}
+        onFermer={() => setFeuillePush(false)} showToast={showToast}
+        dejaAbonne={pushActif} surChangement={setPushActif} />
+
       {peutCommander && (panierPlein || panierOuvert) && (
         <>
           {panierOuvert && <div className="vp-backdrop" onClick={() => setPanierOuvert(false)} />}
@@ -6072,6 +6248,14 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
                   <span className="vp-th" style={{ marginBottom: 0 }}>Ton panier</span>
                   <button className="vp-sheet-x" onClick={() => setPanierOuvert(false)} aria-label="Fermer le panier">×</button>
                 </div>
+
+                {lignes.length === 0 && demandes.length === 0 && (
+                  <EtatVide genre="panier"
+                    titre="Ton panier est vide"
+                    texte="Ajoute un produit depuis la boutique — tu peux tout modifier jusqu'à la fermeture des commandes."
+                    action="Retourner à la boutique"
+                    onAction={() => setPanierOuvert(false)} />
+                )}
 
                 {lignes.map(({ k, p, v, q }) => {
                   const m = MODES[p.mode_vente];
@@ -6183,7 +6367,9 @@ function Client({ settings, produits, now, fermetureAt, ouvertureAt, ouvert, est
                     te sera communiqué après la pesée chez le fournisseur.
                   </div>
                 )}
-                <button className="vp-trash" onClick={() => setCart({})}>Vider le panier</button>
+                {lignes.length > 0 && (
+                  <button className="vp-trash" onClick={() => setCart({})}>Vider le panier</button>
+                )}
 
                 {connecte && profil ? (
                   <>
@@ -6530,7 +6716,7 @@ function Admin({ settings, produits, ouvert, estSemaine, enLigne, commandees, re
         produits={produits} settings={settingsJour} pinAdmin={pinValide} />}
       {tab === 'produits' && <AdminProduits produits={produits} settings={settingsJour} commandees={commandees} reload={reload} showToast={showToast} pinAdmin={pinValide} />}
       {tab === 'export' && <AdminExport commandes={commandes} produits={produits} settings={settingsJour} showToast={showToast} />}
-      {tab === 'pesees' && <AdminPesees commandes={commandes} produits={produits} settings={settingsJour} reload={loadCommandes} showToast={showToast} />}
+      {tab === 'pesees' && <AdminPesees commandes={commandes} produits={produits} settings={settingsJour} reload={loadCommandes} showToast={showToast} pinAdmin={pinValide} />}
       {tab === 'membres' && <AdminMembres showToast={showToast} settings={settingsJour} pinAdmin={pinValide} />}
       {tab === 'sondage' && <AdminSondage settings={settings} reload={reload} showToast={showToast} onLu={() => setNonLus(0)} />}
       {tab === 'patrice' && (
@@ -7103,6 +7289,353 @@ function PageAccueil({ settings, ouvert, prochaineAt, showToast }) {
   );
 }
 
+/* ============================================================
+   NOTIFICATIONS PUSH — côté appareil
+   Ajouté le 18/12/2026.
+
+   DEUX RÈGLES QUI GOUVERNENT TOUT CE BLOC
+
+   1. On ne déclenche JAMAIS la demande du navigateur sans que la
+      personne ait compris ce qu'elle accepte. Un refus est
+      définitif : le navigateur ne repose plus la question, jamais.
+      D'où la feuille explicative avant la demande.
+
+   2. Sur iPhone, Apple n'autorise les notifications web que depuis
+      une boutique installée sur l'écran d'accueil. Tant qu'on est
+      dans Safari, on n'affiche pas une demande impossible : on
+      explique comment installer.
+============================================================ */
+
+/* La clé publique VAPID — publique au sens strict : elle est faite
+   pour être lue par tout le monde. La privée vit dans les secrets
+   Supabase et ne doit jamais approcher ce fichier. */
+const VAPID_PUBLIQUE = 'BPEeVV92Ig2SD4c83VaTvca48QpkAbYYkN-UpIO2__4XGk0HwHURnwIYdzjvPBRAeEu6XlGqA_1-Iza0XyDMyag';
+
+const PUSH_GENRES = [
+  { cle: 'note', titre: 'Ma note est prête',
+    desc: 'Après la pesée : le montant, et le rappel de venir chercher avant 19 h.' },
+  { cle: 'retour', titre: 'Le produit que j\u2019attendais est revenu',
+    desc: 'Uniquement pour les produits sur lesquels tu as cliqué « Préviens-moi ».' },
+  { cle: 'panier', titre: 'Mon panier n\u2019est pas validé',
+    desc: 'Une heure avant la fermeture, si tu as oublié de valider.' },
+  { cle: 'promo', titre: 'Une promo sur ce que je prends souvent',
+    desc: 'Jamais plus d\u2019une fois par journée de vente.' },
+];
+
+function pushPossible() {
+  return typeof window !== 'undefined'
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window
+    && 'Notification' in window;
+}
+
+/* Installée sur l'écran d'accueil ? C'est la condition d'Apple. */
+function estInstallee() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
+}
+
+function estApple() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua)
+    || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+/* Le navigateur veut la clé en octets, pas en texte. */
+function cleEnOctets(base64) {
+  const bourrage = '='.repeat((4 - (base64.length % 4)) % 4);
+  const propre = (base64 + bourrage).replace(/-/g, '+').replace(/_/g, '/');
+  const brut = window.atob(propre);
+  const out = new Uint8Array(brut.length);
+  for (let i = 0; i < brut.length; i += 1) out[i] = brut.charCodeAt(i);
+  return out;
+}
+
+/* Abonne l'appareil et enregistre la ligne. Renvoie un message
+   d'erreur lisible, ou null si tout s'est bien passé. */
+async function abonnerPush(userId, prefs) {
+  if (!pushPossible()) return "Ce navigateur ne gère pas les notifications.";
+  if (estApple() && !estInstallee()) return 'installer';
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return 'refus';
+
+    let abo = await reg.pushManager.getSubscription();
+    if (!abo) {
+      abo = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: cleEnOctets(VAPID_PUBLIQUE),
+      });
+    }
+    const j = abo.toJSON();
+    const { error } = await supabase.from('viande_push').upsert({
+      user_id: userId,
+      endpoint: j.endpoint,
+      p256dh: j.keys.p256dh,
+      auth: j.keys.auth,
+      prefs,
+      agent: String(navigator.userAgent || '').slice(0, 180),
+      vu_le: new Date().toISOString(),
+    }, { onConflict: 'endpoint' });
+    if (error) return messageErreur(error);
+    return null;
+  } catch (e) {
+    return (e && e.message) ? e.message : 'Abonnement impossible.';
+  }
+}
+
+/* Déclenche un envoi depuis l'écran d'administration. Le code admin
+   part dans la requête et c'est la BASE qui le vérifie — il n'est
+   écrit nulle part dans la fonction d'envoi. */
+async function envoyerPush(pin, charge) {
+  try {
+    const { data, error } = await supabase.functions.invoke('notifications-push', {
+      body: { ...charge, pin },
+    });
+    if (error) return { err: (error && error.message) || 'Envoi impossible' };
+    if (data && data.erreur) return { err: data.erreur };
+    return { ok: data || {} };
+  } catch (e) {
+    return { err: (e && e.message) || 'Envoi impossible' };
+  }
+}
+
+async function desabonnerPush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const abo = await reg.pushManager.getSubscription();
+    if (!abo) return;
+    const pt = abo.endpoint;
+    await abo.unsubscribe().catch(() => {});
+    /* On supprime vraiment la ligne : un interrupteur qui ne coupe
+       rien est pire que pas d'interrupteur du tout. */
+    await supabase.from('viande_push').delete().eq('endpoint', pt);
+  } catch (e) { /* rien à faire de plus */ }
+}
+
+/* ---- écrans vides ----
+   Une page nue se lit comme une panne. Un dessin, une phrase qui
+   dit ce qui se passe, et de quoi rebondir : l'app a l'air de
+   fonctionner même quand elle n'a rien à montrer.
+   Les dessins sont tracés ici, pas chargés : aucune image à
+   télécharger, et ils suivent la couleur du thème. */
+function DessinVide({ genre }) {
+  const c = 'currentColor';
+  if (genre === 'panier') {
+    return (
+      <svg viewBox="0 0 96 96" width="96" height="96" fill="none" stroke={c}
+        strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M22 34h52l-5 38a6 6 0 0 1-6 5H33a6 6 0 0 1-6-5L22 34Z" />
+        <path d="M36 34V26a12 12 0 0 1 24 0v8" />
+        <path d="M40 50h16" opacity=".45" />
+      </svg>
+    );
+  }
+  if (genre === 'recherche') {
+    return (
+      <svg viewBox="0 0 96 96" width="96" height="96" fill="none" stroke={c}
+        strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="42" cy="42" r="22" />
+        <path d="M58 58l16 16" />
+        <path d="M34 42h16" opacity=".45" />
+      </svg>
+    );
+  }
+  if (genre === 'commandes') {
+    return (
+      <svg viewBox="0 0 96 96" width="96" height="96" fill="none" stroke={c}
+        strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M26 18h44a4 4 0 0 1 4 4v56a4 4 0 0 1-6 3l-6-4-6 4-6-4-6 4-6-4-6 4a4 4 0 0 1-6-3V22a4 4 0 0 1 4-4Z" />
+        <path d="M36 36h24M36 48h24M36 60h14" opacity=".45" />
+      </svg>
+    );
+  }
+  // « boutique » — un étal fermé
+  return (
+    <svg viewBox="0 0 96 96" width="96" height="96" fill="none" stroke={c}
+      strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 38h60v36a4 4 0 0 1-4 4H22a4 4 0 0 1-4-4V38Z" />
+      <path d="M14 38l6-16h56l6 16" />
+      <path d="M34 38v8a14 14 0 0 0 28 0v-8" opacity=".45" />
+    </svg>
+  );
+}
+
+/* ---- la feuille des réglages de notifications ----
+   Elle s'ouvre AVANT la demande du navigateur : on explique, on
+   laisse cocher, et seulement ensuite on demande. */
+function FeuillePush({ userId, ouvert, onFermer, showToast, dejaAbonne, surChangement }) {
+  const [prefs, setPrefs] = useState({ note: true, retour: true, panier: true, promo: true });
+  const [envoi, setEnvoi] = useState(false);
+  const [aInstaller, setAInstaller] = useState(false);
+
+  useEffect(() => {
+    if (!ouvert || !userId || !supabase) return;
+    supabase.from('viande_push').select('prefs').eq('user_id', userId).limit(1)
+      .then(({ data }) => { if (data && data[0] && data[0].prefs) setPrefs(data[0].prefs); },
+        () => {});
+  }, [ouvert, userId]);
+
+  if (!ouvert) return null;
+
+  const basculer = (cle) => setPrefs((p) => ({ ...p, [cle]: !p[cle] }));
+
+  const activer = async () => {
+    setEnvoi(true);
+    const err = await abonnerPush(userId, prefs);
+    setEnvoi(false);
+    if (err === 'installer') { setAInstaller(true); return; }
+    if (err === 'refus') {
+      showToast('Notifications refusées — réactivables dans les réglages du navigateur');
+      onFermer(); return;
+    }
+    if (err) { showToast(err); return; }
+    showToast('C\u2019est activé');
+    vibrer(10);
+    surChangement && surChangement(true);
+    onFermer();
+  };
+
+  const enregistrer = async () => {
+    setEnvoi(true);
+    const { error } = await supabase.from('viande_push')
+      .update({ prefs }).eq('user_id', userId);
+    setEnvoi(false);
+    if (error) { showToast(messageErreur(error)); return; }
+    showToast('Préférences enregistrées');
+    onFermer();
+  };
+
+  const couper = async () => {
+    setEnvoi(true);
+    await desabonnerPush();
+    setEnvoi(false);
+    showToast('Notifications désactivées');
+    surChangement && surChangement(false);
+    onFermer();
+  };
+
+  return (
+    <>
+      <div className="vp-backdrop" onClick={onFermer} />
+      <div className="vp-dock">
+        <div className="vp-sheet">
+          <div className="vp-sheet-head">
+            <span className="vp-th" style={{ marginBottom: 0 }}>Mes notifications</span>
+            <button className="vp-sheet-x" onClick={onFermer} aria-label="Fermer">×</button>
+          </div>
+
+          {aInstaller ? (
+            <div className="vp-push-ios">
+              <b>Sur iPhone, une étape avant</b>
+              <p>
+                Apple n'autorise les notifications que depuis une application
+                installée. Touche le bouton <b>Partager</b> en bas de Safari,
+                puis <b>Sur l'écran d'accueil</b>. Rouvre la boutique depuis
+                l'icône, et reviens ici.
+              </p>
+              <button className="vp-btn ghost" onClick={onFermer}>J'ai compris</button>
+            </div>
+          ) : (
+            <>
+              <div className="vp-sub" style={{ marginBottom: 12 }}>
+                Choisis ce que tu veux recevoir. Tu pourras changer d'avis
+                quand tu veux, depuis Mon compte.
+              </div>
+
+              {PUSH_GENRES.map((g) => (
+                <button key={g.cle} className="vp-push-l" onClick={() => basculer(g.cle)}
+                  aria-pressed={prefs[g.cle] !== false}>
+                  <span className={`vp-coche ${prefs[g.cle] !== false ? 'on' : ''}`} aria-hidden="true">
+                    {prefs[g.cle] !== false && (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 12.5l5.5 5.5L20 6.5" />
+                      </svg>
+                    )}
+                  </span>
+                  <span className="vp-push-t">
+                    <b>{g.titre}</b>
+                    <small>{g.desc}</small>
+                  </span>
+                </button>
+              ))}
+
+              <button className="vp-cta" disabled={envoi}
+                onClick={dejaAbonne ? enregistrer : activer}>
+                {envoi ? 'Un instant…'
+                  : dejaAbonne ? 'Enregistrer' : 'Activer les notifications'}
+              </button>
+
+              {!dejaAbonne && (
+                <div className="vp-sub" style={{ textAlign: 'center', marginTop: 10 }}>
+                  Ton navigateur te demandera confirmation juste après.
+                </div>
+              )}
+
+              {dejaAbonne && (
+                <button className="vp-trash" onClick={couper}>
+                  Ne plus rien recevoir sur cet appareil
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/* ---- le bandeau d'invitation ----
+   Il glisse depuis le haut, reste une dizaine de secondes, et
+   repart. Pas 5 : le temps de lire, comprendre et décider. S'il
+   repart sans qu'on y touche, rien n'est perdu — l'entrée reste
+   en permanence dans Mon compte. */
+function BandeauPush({ onOuvrir, onJamais }) {
+  const [parti, setParti] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setParti(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
+  if (parti) return null;
+  return (
+    <div className="vp-bp" role="status">
+      <button className="vp-bp-c" onClick={onOuvrir}>
+        <span className="vp-bp-i" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+            <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+          </svg>
+        </span>
+        <span className="vp-bp-t">
+          <b>Gérer mes notifications</b>
+          <small>Être prévenu quand ma note est prête</small>
+        </span>
+      </button>
+      <button className="vp-bp-x" onClick={onJamais}>Ne plus afficher</button>
+    </div>
+  );
+}
+
+function EtatVide({ genre, titre, texte, action, onAction }) {
+  return (
+    <div className="vp-vide">
+      <div className="vp-vide-img"><DessinVide genre={genre} /></div>
+      <div className="vp-vide-t">{titre}</div>
+      {texte && <div className="vp-vide-s">{texte}</div>}
+      {action && (
+        <button className="vp-btn ghost" style={{ marginTop: 14 }} onClick={onAction}>
+          {action}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /* ---- écran « choisis un nouveau mot de passe » ----
    Affiché quand on arrive par le lien de récupération reçu par mail.
    Il se pose par-dessus tout le reste : à ce moment-là, la personne
@@ -7510,6 +8043,7 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
   const [paniers, setPaniers] = useState([]);
   const [panierOuvert, setPanierOuvert] = useState(null);   // user_id déplié
   const [panierValide, setPanierValide] = useState(null);   // panier en cours de saisie
+  const [rappelEnvoi, setRappelEnvoi] = useState(false);
   const chargerPaniers = async () => {
     if (!pinAdmin) return;
     const { data, error } = await supabase.rpc('paniers_en_cours', { p_pin: pinAdmin });
@@ -8108,8 +8642,23 @@ function AdminCommandes({ commandes, ouvert, reload, showToast, produits, settin
             </div>
           ))}
 
+          <div className="vp-srow" style={{ marginTop: 10, gap: 10 }}>
+            <button className="vp-btn sm" disabled={rappelEnvoi}
+              onClick={async () => {
+                setRappelEnvoi(true);
+                const r = await envoyerPush(pinAdmin, { genre: 'panier' });
+                setRappelEnvoi(false);
+                if (r.err) { showToast(r.err); return; }
+                if (r.ok && r.ok.ignore) { showToast('Déjà envoyé pour cette journée'); return; }
+                showToast(`Notification envoyée à ${(r.ok && r.ok.envoyes) || 0} appareil(s)`);
+              }}>
+              {rappelEnvoi ? 'Envoi…' : '🔔 Rappel push à tous'}
+            </button>
+          </div>
           <div className="vp-sub" style={{ marginTop: 8 }}>
             Un panier disparaît d'ici dès que la commande est validée.
+            Le rappel push ne part qu'une fois par journée de vente, et
+            seulement vers ceux qui l'ont accepté.
           </div>
         </div>
       )}
@@ -8998,6 +9547,18 @@ function AdminProduits({ produits, settings, commandees, reload, showToast, pinA
     if (err) { showToast(err); return; }
     setRetour(p.id);
     reload();
+    /* La rupture est levée : ceux qui avaient cliqué « Préviens-moi »
+       sont enfin prévenus. C'est le chaînon qui manquait depuis que
+       cette liste d'attente existe. */
+    if (p.rupture && pinAdmin) {
+      envoyerPush(pinAdmin, {
+        genre: 'retour', produit_id: p.id, produit_nom: p.nom,
+      }).then((r) => {
+        if (r.ok && r.ok.envoyes > 0) {
+          showToast(`Rupture levée — ${r.ok.envoyes} personne(s) prévenue(s)`);
+        }
+      }, () => {});
+    }
     showToast(!p.rupture ? 'Marqué en rupture' : 'Rupture levée');
   };
   const toggleDispo = async (p) => {
@@ -10090,7 +10651,7 @@ function AdminExport({ commandes: toutes, produits, settings, showToast }) {
 }
 
 /* ---------- Admin : Pesées & notes (recalcul du lendemain) ---------- */
-function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToast }) {
+function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToast, pinAdmin }) {
   const [vue, setVue] = useState('client');
 
   /* Deux tournées = deux feuilles. Le filtre est posé ici, en amont :
@@ -10549,6 +11110,15 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
     if (!tel) { showToast(`Pas de numéro pour ${c.nom_client}`); return; }
     const url = `https://wa.me/${tel}?text=${encodeURIComponent(texteSortant(noteClient(c)))}`;
     marquerEnvoye(c);
+    /* En plus de WhatsApp : une notification sur son téléphone s'il
+       l'a acceptée. Si l'envoi échoue, on ne dit rien — WhatsApp est
+       parti, c'est l'essentiel, et une alerte d'erreur ici ne ferait
+       que semer le doute sur un message correctement envoyé. */
+    if (c.user_id && pinAdmin) {
+      envoyerPush(pinAdmin, {
+        genre: 'note', user_id: c.user_id, montant: eur(totalCmd(c)),
+      }).then(() => {}, () => {});
+    }
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
