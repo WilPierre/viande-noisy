@@ -82,3 +82,64 @@ self.addEventListener('fetch', (e) => {
     { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
   )));
 });
+
+
+/* ============================================================
+   NOTIFICATIONS PUSH
+   Ajouté le 18/12/2026.
+
+   Le service worker est le seul à pouvoir afficher une
+   notification quand la boutique est fermée. C'est pour ça que
+   ce code vit ici et pas dans l'application.
+
+   Le serveur envoie un petit paquet JSON ; on l'affiche, et au
+   clic on ouvre la bonne page. Si le paquet est illisible, on
+   affiche quand même quelque chose de neutre : une notification
+   muette serait pire qu'une notification imparfaite.
+============================================================ */
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = {}; }
+
+  const titre = d.titre || 'Viande Noisy';
+  const options = {
+    body: d.corps || '',
+    icon: d.icone || '/icone-192.png',
+    badge: '/icone-badge.png',
+    tag: d.tag || 'viande-noisy',       // une notif remplace la précédente du même genre
+    renotify: false,
+    data: { url: d.url || '/' },
+    lang: 'fr',
+  };
+  e.waitUntil(self.registration.showNotification(titre, options));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const cible = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil((async () => {
+    const fenetres = await self.clients.matchAll({
+      type: 'window', includeUncontrolled: true,
+    });
+    /* Si la boutique est déjà ouverte quelque part, on la ramène au
+       premier plan plutôt que d'ouvrir un deuxième onglet. */
+    for (const f of fenetres) {
+      if (f.url.includes(self.location.origin)) {
+        await f.focus();
+        if ('navigate' in f) { try { await f.navigate(cible); } catch (err) {} }
+        return;
+      }
+    }
+    await self.clients.openWindow(cible);
+  })());
+});
+
+/* Le navigateur peut renouveler un abonnement de lui-même. Sans ce
+   gestionnaire, l'ancien deviendrait silencieusement inutilisable. */
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    cs.forEach((c) => c.postMessage({ type: 'push-a-renouveler' }));
+  })());
+});
