@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-18b · notifications push';
+const VERSION = '2026-12-20a · recherche a plat et classee';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1555,6 +1555,15 @@ textarea.vp-input{resize:vertical;min-height:64px}
 .vp-push-ios p{color:var(--muted);font-size:13.5px;line-height:1.55;margin:8px 0 14px}
 
 /* ---- écrans vides ---- */
+/* ---- résultats de recherche ----
+   À plat et classés par pertinence, pas rangés par rubrique : quand
+   on cherche, on veut le bon produit, pas une arborescence. */
+.vp-resultats{margin-top:4px}
+.vp-res-t{font-size:12.5px;color:var(--muted);letter-spacing:.01em;
+  padding:2px 2px 10px}
+.vp-res-e{opacity:.8}
+.vp-tag.cat{background:var(--paper);color:var(--wine);font-weight:700}
+
 .vp-vide{text-align:center;padding:46px 20px 40px;max-width:360px;margin:0 auto}
 .vp-vide-img{color:var(--wine);opacity:.32;display:flex;justify-content:center;margin-bottom:16px}
 .vp-vide-t{font-family:'Bricolage Grotesque','Inter',sans-serif;font-size:19px;font-weight:700;
@@ -4555,10 +4564,33 @@ function Client({ settings, produits, now, catalogueCharge, fermetureAt, ouvertu
     })();
     return () => { vivant = false; if (t) clearTimeout(t); };
   }, [connecte]);
-  const visibles = !q ? dispo : dispo.filter((p) =>
-    normaliser(p.nom).includes(q)
-    || normaliser(libelleCat(catDe(p))).includes(q)
-    || variantesDe(p).some((v) => normaliser(v.nom).includes(q)));
+  /* ---- recherche ----
+     Elle ignore volontairement la rubrique choisie : chercher
+     « merguez » en étant resté sur Charcuterie ne devait pas
+     renvoyer une page vide alors que le produit existe deux
+     rubriques plus bas.
+
+     Les résultats sont classés par pertinence, pas par rubrique :
+     quand plusieurs produits portent presque le même nom, celui
+     qui commence par ce qu'on a tapé doit arriver en premier. */
+  const scoreRecherche = (p) => {
+    const n = normaliser(p.nom);
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if (n.includes(q)) return 2;
+    if (variantesDe(p).some((v) => normaliser(v.nom).includes(q))) return 3;
+    return 4;                                    // trouvé par la rubrique
+  };
+  const visibles = !q ? dispo : dispo
+    .filter((p) => normaliser(p.nom).includes(q)
+      || normaliser(libelleCat(catDe(p))).includes(q)
+      || variantesDe(p).some((v) => normaliser(v.nom).includes(q)))
+    .slice()
+    .sort((a, b) => {
+      const d = scoreRecherche(a) - scoreRecherche(b);
+      if (d !== 0) return d;
+      return String(a.nom).localeCompare(String(b.nom), 'fr');
+    });
 
   const cats = CATEGORIES.filter((c) => visibles.some((p) => catDe(p) === c));
   const enPromo = visibles.filter((p) => p.promo);
@@ -4709,7 +4741,7 @@ function Client({ settings, produits, now, catalogueCharge, fermetureAt, ouvertu
   // replier masquerait précisément ce qu'on vient de demander
   const toutDeplie = !!q || filtreCat !== 'Tous';
 
-  const catsAffichees = (filtreCat === 'Tous' || filtreCat === 'PROMOS')
+  const catsAffichees = (q || filtreCat === 'Tous' || filtreCat === 'PROMOS')
     ? CATEGORIES.filter((c) => source.some((p) => catDe(p) === c))
     : cats.filter((c) => c === filtreCat);
 
@@ -5498,6 +5530,15 @@ function Client({ settings, produits, now, catalogueCharge, fermetureAt, ouvertu
                       </div>
                     )}
                     <div className="vp-pmeta">
+                      {/* Hors recherche, la rubrique est déjà le titre du
+                          rayon au-dessus. Dans une liste de résultats à
+                          plat, c'est ce qui sépare deux produits qui
+                          portent presque le même nom. */}
+                      {ou === 'recherche' && (
+                        <span className="vp-tag cat">
+                          {iconeCat(catDe(p))} {libelleCat(catDe(p))}
+                        </span>
+                      )}
                       <span className="vp-tag">{m.label}</span>
                       {p.mode_vente === 'piece_pesee' && pm
                         ? <span>≈ {num(pm)} kg/pièce</span> : null}
@@ -6105,7 +6146,20 @@ function Client({ settings, produits, now, catalogueCharge, fermetureAt, ouvertu
             </>
           )}
 
-          {catsAffichees.map((cat) => {
+          {q && visibles.length > 0 && (
+            <div className="vp-resultats">
+              <div className="vp-res-t">
+                {visibles.length} résultat{visibles.length > 1 ? 's' : ''} pour
+                {' '}« {recherche.trim()} »
+                {filtreCat !== 'Tous' && filtreCat !== 'PROMOS' && (
+                  <span className="vp-res-e"> · dans tout le catalogue</span>
+                )}
+              </div>
+              {visibles.map((p) => carteProduit(p, 'recherche'))}
+            </div>
+          )}
+
+          {!q && catsAffichees.map((cat) => {
             const prods = source.filter((p) => catDe(p) === cat);
             if (prods.length === 0) return null;
             const ouverte = toutDeplie || ouvertes.includes(cat);
