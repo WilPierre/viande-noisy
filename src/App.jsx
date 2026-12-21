@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-20a · recherche a plat et classee';
+const VERSION = '2026-12-21a · coordonnees et suppression de ligne';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -1558,6 +1558,14 @@ textarea.vp-input{resize:vertical;min-height:64px}
 /* ---- résultats de recherche ----
    À plat et classés par pertinence, pas rangés par rubrique : quand
    on cherche, on veut le bon produit, pas une arborescence. */
+/* La croix de suppression : rouge, mais discrète tant qu'on ne la
+   survole pas. Elle est à côté de « Rupture », pas à sa place. */
+.vp-pl-x{flex:0 0 auto;width:28px;height:28px;margin-left:6px;padding:0;
+  display:grid;place-items:center;border-radius:50%;cursor:pointer;
+  border:1px solid rgba(179,38,30,.3);background:none;color:#B3261E;
+  opacity:.75;transition:opacity .14s,background .14s}
+.vp-pl-x:hover{opacity:1;background:rgba(179,38,30,.1)}
+
 .vp-resultats{margin-top:4px}
 .vp-res-t{font-size:12.5px;color:var(--muted);letter-spacing:.01em;
   padding:2px 2px 10px}
@@ -11378,6 +11386,33 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
      défini ici : React verrait un nouveau type de composant à chaque
      rendu, démonterait les champs et le curseur sauterait à chaque
      caractère tapé. */
+  /* ---- retirer une ligne pour de bon ----
+     À ne pas confondre avec « Rupture », qui garde la ligne visible à
+     0 € : le voisin voit alors sur sa note que le produit était
+     commandé mais non fourni. Supprimer efface toute trace — c'est
+     pour une ligne saisie par erreur, pas pour un produit manquant.
+     Le dialogue de confirmation rappelle la différence. */
+  const supprimerLigne = async (l) => {
+    if (!window.confirm(
+      `Supprimer « ${nomLigne(l)} » de cette commande ?\n\n`
+      + `La ligne disparaît complètement, et le total est recalculé.\n\n`
+      + `Si le produit était bien commandé mais que Patrice ne l'a pas `
+      + `fourni, utilise plutôt « Rupture » : le voisin verra sur sa note `
+      + `que tu ne l'as pas oublié.`
+    )) return;
+    const commandeId = l.commande_id;
+    const { error } = await supabase.from('viande_commande_lignes')
+      .delete().eq('id', l.id);
+    if (error) { showToast(messageErreur(error)); return; }
+    /* La modification en attente sur cette ligne n'a plus d'objet :
+       la garder ferait réécrire une ligne qui n'existe plus. */
+    setEdits((x) => { const y = { ...x }; delete y[l.id]; return y; });
+    try { await recalculerTotauxCommande(commandeId); } catch (e) { /* refait au prochain passage */ }
+    showToast('Ligne supprimée');
+    vibrer(8);
+    reload();
+  };
+
   const ligneSaisie = (l, sousTitre) => {
     const rupt = estRupture(l);
     /* Le poids est saisissable sur TOUTE ligne. Un produit ajouté à la
@@ -11405,6 +11440,14 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
           </div>
           <button className={`vp-rupt-btn ${rupt ? 'on' : ''}`} onClick={() => basculerRupture(l)}>
             {rupt ? 'En rupture' : 'Rupture'}
+          </button>
+          <button className="vp-pl-x" onClick={() => supprimerLigne(l)}
+            title={`Supprimer ${nomLigne(l)} de la commande`}
+            aria-label={`Supprimer ${nomLigne(l)} de la commande`}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="3" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
 
@@ -12064,6 +12107,41 @@ function AdminMembres({ showToast, settings, pinAdmin }) {
     chargerCodes(); showToast('Code réactivé');
   };
 
+  /* ---- corriger les coordonnées ----
+     Le téléphone ne vit que dans viande_clients : un update suffit.
+     L'adresse, elle, existe aussi dans le compte de connexion, et
+     c'est une fonction en base qui change les deux ensemble. Sans
+     ça, l'écran afficherait la bonne adresse pendant que le voisin
+     continuerait à se connecter avec l'ancienne. */
+  const [coordEdit, setCoordEdit] = useState(null);   // { id, tel, email }
+  const [coordEnvoi, setCoordEnvoi] = useState(false);
+
+  const enregistrerCoord = async (m) => {
+    const tel = String(coordEdit.tel || '').trim();
+    const mail = String(coordEdit.email || '').trim().toLowerCase();
+    setCoordEnvoi(true);
+    try {
+      if (tel !== String(m.telephone || '')) {
+        const r = await majFicheClient(m.id, { telephone: tel || null });
+        if (!r.ok) { showToast(r.message); return; }
+      }
+      if (mail && mail !== String(m.email || '').toLowerCase()) {
+        const { data, error } = await supabase.rpc('admin_changer_email', {
+          p_pin: pinAdmin, p_user_id: m.id, p_email: mail,
+        });
+        if (error) { showToast(messageErreur(error)); return; }
+        if (data === 'refus') { showToast('Refusé — vérifie ton code dans Réglages'); return; }
+        if (data === 'invalide') { showToast('Cette adresse ne ressemble pas à une adresse'); return; }
+        if (data === 'prise') { showToast('Cette adresse est déjà utilisée par un autre compte'); return; }
+        if (data === 'introuvable') { showToast('Compte de connexion introuvable'); return; }
+        if (data !== 'ok') { showToast('Changement refusé par la base'); return; }
+      }
+      setCoordEdit(null);
+      charger();
+      showToast('Coordonnées corrigées');
+    } finally { setCoordEnvoi(false); }
+  };
+
   const enregistrerAlias = async (m) => {
     const v = (aliasEdit && aliasEdit.valeur ? aliasEdit.valeur : '').trim();
     setAliasEnvoi(true);
@@ -12543,7 +12621,7 @@ function AdminMembres({ showToast, settings, pinAdmin }) {
                 )}
                 {m.newsletter === false && <> · ✉️ <b>désabonné</b></>}
               </div>
-              <div className="vp-sub">{m.email}</div>
+              <div className="vp-sub">{m.email || <i>pas d'adresse</i>}</div>
               {m.parrain && (
                 <div className="vp-sub" style={{ marginTop: 3 }}>
                   🤝 lien donné par <b>{m.parrain}</b>
@@ -12560,7 +12638,30 @@ function AdminMembres({ showToast, settings, pinAdmin }) {
             </span>
           </div>
 
-          {aliasEdit && aliasEdit.id === m.id ? (
+          {coordEdit && coordEdit.id === m.id ? (
+            <div style={{ marginTop: 10 }}>
+              <label className="vp-label">Téléphone</label>
+              <input className="vp-input" autoFocus type="tel" value={coordEdit.tel}
+                placeholder="06 12 34 56 78"
+                onChange={(e) => setCoordEdit({ ...coordEdit, tel: e.target.value })} />
+              <label className="vp-label" style={{ marginTop: 10 }}>Adresse e-mail</label>
+              <input className="vp-input" type="email" value={coordEdit.email}
+                placeholder="prenom@exemple.fr"
+                onChange={(e) => setCoordEdit({ ...coordEdit, email: e.target.value })} />
+              <div className="vp-sub" style={{ marginTop: 6 }}>
+                L'adresse sert aussi à se connecter. En la corrigeant, tu
+                changes son identifiant — préviens-le, sinon il essaiera
+                encore l'ancienne.
+              </div>
+              <div className="vp-grid2" style={{ marginTop: 10 }}>
+                <button className="vp-btn ghost sm" onClick={() => setCoordEdit(null)}>Annuler</button>
+                <button className="vp-btn green sm" disabled={coordEnvoi}
+                  onClick={() => enregistrerCoord(m)}>
+                  {coordEnvoi ? 'Enregistrement…' : 'Enregistrer'}
+                </button>
+              </div>
+            </div>
+          ) : aliasEdit && aliasEdit.id === m.id ? (
             <div style={{ marginTop: 10 }}>
               <label className="vp-label">Ton repère pour cette personne</label>
               <input className="vp-input" autoFocus value={aliasEdit.valeur}
@@ -12581,8 +12682,15 @@ function AdminMembres({ showToast, settings, pinAdmin }) {
                 onClick={() => setAliasEdit({ id: m.id, valeur: repereDe(m) })}>
                 {repereDe(m) ? '✎ Repère' : '🏷️ Repère'}
               </button>
+              <button className="vp-btn ghost sm"
+                onClick={() => setCoordEdit({
+                  id: m.id, tel: m.telephone || '', email: m.email || '',
+                })}>
+                ✎ Coordonnées
+              </button>
               <button className={`vp-btn ${m.bloque ? '' : 'ghost'} sm`}
-                onClick={() => basculerBlocage(m)}>
+                onClick={() => basculerBlocage(m)}
+                style={{ gridColumn: '1 / -1' }}>
                 {m.bloque ? 'Débloquer' : 'Bloquer'}
               </button>
             </div>
