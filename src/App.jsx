@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-21a · coordonnees et suppression de ligne';
+const VERSION = '2026-12-21b · droits admin en base';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -6635,8 +6635,24 @@ function Admin({ settings, produits, ouvert, estSemaine, enLigne, commandees, re
     try {
       const { data, error } = await supabase.rpc('pin_admin_ok', { p_pin: saisi });
       if (error) { showToast(messageErreur(error)); return; }
-      if (data === true) { setPinValide(saisi); setUnlocked(true); }
-      else { showToast('Code incorrect'); setPin(''); }
+      if (data === true) {
+        setPinValide(saisi); setUnlocked(true);
+        /* ---- aligner la base sur l'écran ----
+           Le code protège l'écran ; la base, elle, ne voit qu'un
+           membre ordinaire et refuse silencieusement toute écriture
+           sur la fiche d'un autre. On pose donc le statut
+           d'administrateur sur ta propre fiche, une fois pour
+           toutes. Sans compte membre connecté, il n'y a rien à
+           poser — et c'est sans conséquence : les écrans qui
+           passent par une fonction protégée par le code continuent
+           de fonctionner. */
+        supabase.rpc('admin_me_designer', { p_pin: saisi })
+          .then(({ data: r }) => {
+            if (r === 'pas-connecte') {
+              showToast('Connecte-toi avec ton compte membre pour modifier les fiches');
+            }
+          }, () => {});
+      } else { showToast('Code incorrect'); setPin(''); }
     } finally { setVerif(false); }
   };
 
