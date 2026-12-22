@@ -10,7 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 ============================================================ */
 // Marqueur de version — affiché en bas de la boutique.
 // Sert à vérifier d'un coup d'œil quelle version est réellement déployée.
-const VERSION = '2026-12-21b · droits admin en base';
+const VERSION = '2026-12-22a · poids sur la note, email modifiable';
 
 const SB_URL = process.env.REACT_APP_SUPABASE_URL;
 const SB_KEY = process.env.REACT_APP_SUPABASE_ANON_KEY;
@@ -3827,6 +3827,11 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
     charger();
   }, [profil]);
 
+  /* L'adresse sert aussi d'identifiant de connexion : on la traite
+     à part, par une fonction en base, et seulement si elle a changé. */
+  const [mail, setMail] = useState('');
+  useEffect(() => { setMail((profil && profil.email) || ''); }, [profil]);
+
   const enregistrer = async () => {
     if (!nom.trim()) { showToast('Le prénom ne peut pas être vide'); return; }
     if (tel.replace(/\D/g, '').length < 10) { showToast('Numéro de téléphone invalide'); return; }
@@ -3850,6 +3855,22 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
       .eq('id', profil.id);
     const err = messageErreur(error);
     if (err) { showToast(err); return; }
+
+    const nouveau = mail.trim().toLowerCase();
+    const ancien = String((profil && profil.email) || '').toLowerCase();
+    if (nouveau && nouveau !== ancien) {
+      const { data, error: e2 } = await supabase.rpc('membre_changer_email',
+        { p_email: nouveau });
+      if (e2) { showToast(messageErreur(e2)); return; }
+      if (data === 'invalide') { showToast('Cette adresse ne ressemble pas à une adresse'); return; }
+      if (data === 'prise') { showToast('Cette adresse est déjà utilisée par un autre compte'); return; }
+      if (data !== 'ok') { showToast('Changement d\u2019adresse refusé'); return; }
+      await chargerProfil();
+      setEdition(false);
+      showToast('Adresse changée — c\u2019est votre nouvel identifiant');
+      return;
+    }
+
     await chargerProfil();
     setEdition(false);
     showToast('Coordonnées mises à jour');
@@ -3996,6 +4017,17 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
               <input className="vp-input" value={tel} onChange={(e) => setTel(e.target.value)} inputMode="tel" />
             </div>
             <div className="vp-field">
+              <label className="vp-label">Adresse e-mail</label>
+              <input className="vp-input" type="email" value={mail} inputMode="email"
+                autoComplete="email" onChange={(e) => setMail(e.target.value)} />
+              <div className="vp-sub" style={{ marginTop: 5 }}>
+                C'est aussi votre identifiant de connexion. Vérifiez-la bien :
+                en cas d'erreur, vous ne pourriez plus récupérer votre mot de
+                passe. Vous resteriez connecté, et l'organisateur peut la
+                corriger si besoin.
+              </div>
+            </div>
+            <div className="vp-field">
               <label className="vp-label">Nom sur WhatsApp (facultatif)</label>
               <input className="vp-input" value={alias} onChange={(e) => setAlias(e.target.value)}
                 placeholder="Ex : Marie D., Mimi 🌸…" />
@@ -4036,6 +4068,7 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
             <div className="vp-grid2" style={{ marginTop: 12 }}>
               <button className="vp-btn ghost" onClick={() => {
                 setEdition(false); setNom(profil.nom); setTel(profil.telephone);
+                setMail(profil.email || '');
                 setAlias(profil.alias_whatsapp || '');
                 setAnniv(profil.date_naissance || '');
                 setVille(profil.ville || ''); setCp(profil.code_postal || '');
@@ -4047,7 +4080,8 @@ function MonCompte({ settings, profil, chargerProfil, onFermer, showToast }) {
         ) : (
           <>
             <div className="vp-sub" style={{ marginTop: 6 }}>
-              {profil && profil.telephone}
+              {profil && profil.email}
+              {profil && profil.telephone && <> · {profil.telephone}</>}
               {profil && profil.alias_whatsapp && <> · WhatsApp : {profil.alias_whatsapp}</>}
               {profil && profil.ville && <> · {profil.ville}{profil.code_postal ? ` (${profil.code_postal})` : ''}</>}
               {profil && profil.date_naissance && <> · 🎂 {annivLisible(profil.date_naissance)}</>}
@@ -11128,15 +11162,43 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
   };
 
   /* ---- sorties texte ---- */
+  /* ---- une ligne de note, en texte ----
+     Même ordre de priorité que la note imprimée : un poids saisi fait
+     foi, quel que soit le mode de vente. Les deux documents doivent
+     dire la même chose au centime et au gramme près — un voisin qui
+     compare le papier et le message ne doit jamais trouver d'écart.
+
+     Pour les pièces pesées, on donne le nombre de pièces ET le poids
+     total : « 2 pièces · 1,850 kg ». Sans le nombre, on ne sait plus
+     ce qu'on a reçu ; sans le poids, on ne peut pas vérifier le prix. */
   const ligneTxt = (l) => {
     const n = nomLigne(l);
     if (estRupture(l)) return `• ${n} : ❌ EN RUPTURE — non fourni\n`;
+
+    const pSaisi = valPoids(l) !== '' && !isNaN(nombre(valPoids(l)));
+    const q = qteLivree(l);
+    const pieces = l.mode_vente !== 'kg' && q > 0
+      ? `${num(q)} pièce${q > 1 ? 's' : ''}${partiel(l) ? ` sur ${num(l.quantite)}` : ''} · `
+      : '';
+
+    if (pSaisi) {
+      const kg = nombre(valPoids(l));
+      const unite = l.mode_vente !== 'kg' && q > 1 ? ` (≈ ${num(kg / q)} kg/pièce)` : '';
+      return `• ${n} : ${pieces}${num(kg)} kg${unite}`
+        + ` × ${eur(nombre(valWil(l)))}/kg = ${eur(stLive(l))}\n`;
+    }
+
     if (l.mode_vente === 'piece_fixe') {
-      const q2 = partiel(l) ? `${num(qteLivree(l))} (sur ${num(l.quantite)} commandé(s))` : num(l.quantite);
+      const q2 = partiel(l) ? `${num(q)} (sur ${num(l.quantite)} commandé(s))` : num(l.quantite);
       return `• ${n} : ${q2} × ${eur(nombre(valWil(l)))} = ${eur(stLive(l))}\n`;
     }
-    if (estEstime(l)) return `• ${n} : (poids à confirmer)\n`;
-    return `• ${n} : ${num(poidsRetenu(l))} kg × ${eur(nombre(valWil(l)))} = ${eur(stLive(l))}\n`;
+
+    if (estEstime(l)) return `• ${n} : ${pieces}poids à confirmer\n`;
+
+    const kg = poidsRetenu(l);
+    const unite = l.mode_vente !== 'kg' && q > 1 ? ` (≈ ${num(kg / q)} kg/pièce)` : '';
+    return `• ${n} : ${pieces}${num(kg)} kg${unite}`
+      + ` × ${eur(nombre(valWil(l)))}/kg = ${eur(stLive(l))}\n`;
   };
   const noteClient = (c) => {
     let t = `🥩 ${settings.titre} — ${fmtDateCourt(settings.date_vente)}\nNote de ${nomAffiche(c, toutesCmd)}\n\n`;
@@ -11208,13 +11270,16 @@ function AdminPesees({ commandes: toutesCmd, produits, settings, reload, showToa
       const rupt = estRupture(l);
       // même ordre de priorité que le calcul : un poids saisi fait foi
       const pSaisi = valPoids(l) !== '' && !isNaN(nombre(valPoids(l)));
+      const q = qteLivree(l);
+      const pieces = l.mode_vente !== 'kg' && q > 0
+        ? `${num(q)} pc${partiel(l) ? ` sur ${num(l.quantite)}` : ''} · ` : '';
       const detail = rupt ? 'non fourni'
         : pSaisi
-          ? `${num(nombre(valPoids(l)))} kg × ${eur(nombre(valWil(l)))}/kg`
+          ? `${pieces}${num(nombre(valPoids(l)))} kg × ${eur(nombre(valWil(l)))}/kg`
         : l.mode_vente === 'piece_fixe'
           ? `${partiel(l) ? `${num(qteLivree(l))} sur ${num(l.quantite)}` : num(l.quantite)} × ${eur(nombre(valWil(l)))}`
           : estEstime(l) ? `${num(l.quantite)} ${l.mode_vente === 'kg' ? 'kg' : 'pc'} · poids à confirmer`
-          : `${num(poidsRetenu(l))} kg × ${eur(nombre(valWil(l)))}/kg`;
+          : `${pieces}${num(poidsRetenu(l))} kg × ${eur(nombre(valWil(l)))}/kg`;
       return `<tr class="${rupt ? 'rupture' : ''}">
         <td class="prod"><span class="nom">${esc(nomLigne(l))}</span></td>
         <td class="qte">${esc(detail)}</td>
